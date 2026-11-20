@@ -286,8 +286,8 @@ generador ideal, rechaza al 100 % las de un generador malicioso, y falla si las 
   de renglón, espacio duro y mayúsculas, **sin** ignorar tildes; `[...]` MUST permitir fragmentos en orden.
 - **FR-017**: Todo número, plazo, porcentaje o UIT de una afirmación MUST aparecer en un pasaje que cita; si no, se descarta.
 - **FR-018**: Una afirmación que declare vigencia o derogación MUST descartarse salvo respaldo de una edición verificada como vigente.
-- **FR-019**: Si falla una afirmación de la Conclusión MUST haber abstención; si fallan otras, la respuesta MUST ser parcial con aviso
-  visible y cuenta de afirmaciones omitidas.
+- **FR-019**: Si falla una afirmación de la Conclusión, o si tras validar la sección Fundamento queda sin ninguna afirmación, MUST haber
+  abstención; si fallan otras, la respuesta MUST ser parcial con aviso visible y cuenta de afirmaciones omitidas.
 - **FR-020**: Ninguna afirmación sin validar MUST mostrarse, ni siquiera de forma transitoria.
 - **FR-021**: Las órdenes dentro de los pasajes MUST tratarse como datos y no alterar el comportamiento del sistema.
 
