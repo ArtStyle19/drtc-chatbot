@@ -68,6 +68,11 @@ class ConsultationLimits:
         self._global.append(now)
         self._prune(now)
 
+    def ensure_capacity(self) -> None:
+        """Refuses early (before a stream opens) when every slot is taken; the slot itself is taken by ``slot``."""
+        if self._running >= self._settings.max_concurrent:
+            raise ConsultationBusyError
+
     @contextlib.contextmanager
     def slot(self) -> Iterator[None]:
         """One of the simultaneous runs; refuses at once (a person should not queue behind a slow provider)."""

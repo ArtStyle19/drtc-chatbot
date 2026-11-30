@@ -1,10 +1,19 @@
 """HTTP models of the consultation (the public API contract, in Spanish)."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from drtc_chatbot.contexts.consultation.application.dto import ConsultationResult, SourceView
+from drtc_chatbot.contexts.consultation.application.dto import (
+    AbstentionEvent,
+    AnswerEvent,
+    ConsultationEvent,
+    ConsultationResult,
+    ErrorEvent,
+    SourcesEvent,
+    SourceView,
+    StageEvent,
+)
 from drtc_chatbot.contexts.consultation.domain.answer import (
     Abstention,
     Section,
@@ -210,3 +219,65 @@ class ConsultationOut(BaseModel):
                 demo=result.generator.demo,
             ),
         )
+
+
+# ---------------------------------------------------------------------------------------- stream events
+# Each event is one JSON line of ``data:`` with a ``type`` discriminator and NO ``event:`` field: in SSE the
+# named events lose their data type in the OpenAPI document and in the generated client (research R17).
+class StageEventOut(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["stage"] = "stage"
+    stage: Literal["redacting", "searching", "reading", "drafting", "validating"]
+
+
+class SourcesEventOut(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["sources"] = "sources"
+    sources: list[SourceOut]
+    redactions: list[RedactionOut]
+
+
+class AnswerEventOut(ConsultationOut):
+    """The final result, identical to the body of POST /consultations (FR-038), plus its ``type``."""
+
+    type: Literal["answer"] = "answer"
+
+
+class AbstentionEventOut(ConsultationOut):
+    type: Literal["abstention"] = "abstention"
+
+
+class ErrorEventOut(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["error"] = "error"
+    code: str
+    message: str
+
+
+ConsultationEventOut = Annotated[
+    StageEventOut | SourcesEventOut | AnswerEventOut | AbstentionEventOut | ErrorEventOut,
+    Field(discriminator="type"),
+]
+
+
+def to_event_out(
+    event: ConsultationEvent, request_id: str | None
+) -> StageEventOut | SourcesEventOut | AnswerEventOut | AbstentionEventOut | ErrorEventOut:
+    if isinstance(event, StageEvent):
+        return StageEventOut(stage=event.stage.value)
+    if isinstance(event, SourcesEvent):
+        return SourcesEventOut(
+            sources=[SourceOut.from_view(s) for s in event.sources],
+            redactions=[RedactionOut(kind=r.kind.value, count=r.count) for r in event.redactions],
+        )
+    if isinstance(event, AnswerEvent):
+        return AnswerEventOut(**ConsultationOut.from_result(event.result, request_id).model_dump())
+    if isinstance(event, AbstentionEvent):
+        return AbstentionEventOut(
+            **ConsultationOut.from_result(event.result, request_id).model_dump()
+        )
+    assert isinstance(event, ErrorEvent)  # noqa: S101 - the five event kinds
+    return ErrorEventOut(code=event.code, message=event.message)

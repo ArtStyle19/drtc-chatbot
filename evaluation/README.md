@@ -8,11 +8,35 @@ sin una decisión registrada**.
 evaluation/
 ├── datasets/
 │   ├── golden-questions.schema.json   esquema v1 de cada pregunta (se valida en las pruebas)
-│   └── golden-v1.jsonl                61 preguntas BORRADOR (52 con respuesta, 9 sin respuesta)
-├── baseline.json                      métricas aceptadas de los métodos deterministas (compuerta de CI)
-├── CHANGELOG.md                       por qué y cuándo cambió la línea base
-└── reports/                           informes de corridas (.json y .md), p. ej. los que usan claves
+│   ├── golden-v1.jsonl                61 preguntas BORRADOR (52 con respuesta, 9 sin respuesta)
+│   ├── answers-behaviour.schema.json  esquema de los casos de comportamiento de las respuestas
+│   └── answers-behaviour.jsonl        12 casos BORRADOR (datos personales, casi-aciertos, pregunta larga…)
+├── baseline.json                      métricas aceptadas de la BÚSQUEDA (compuerta de CI: `make eval`)
+├── answers-baseline.json              métricas aceptadas de las RESPUESTAS (compuerta de CI: `drtc-consult eval`)
+├── CHANGELOG.md                       por qué y cuándo cambió cada línea base
+├── .cache/                            respuestas del proveedor para reanudar una corrida (ignorada por git)
+└── reports/                           informes de corridas (.json y .md); los `*-answers-*.md` son la hoja del revisor
 ```
+
+## Respuestas (spec 005)
+
+`drtc-consult eval` mide lo que una persona recibiría de `POST /consultations`, sobre las mismas 61 preguntas
+(`--dataset golden-v1`) o sobre los casos de comportamiento (`--dataset answers-behaviour`, aparte: no altera
+`golden-v1` ni la línea base de la búsqueda). Generadores: `oracle` (el ideal: recibe las disposiciones esperadas
+inyectadas; sin red ni costo), `extractive` (la demostración), `adversarial` (13 ataques con nombre más un control
+honesto; sin red ni costo) y `real` (el proveedor configurado; **muestra la estimación y el aviso de datos y pide
+confirmación**, y sin terminal y sin `--yes` no envía nada). `--report` escribe el informe y la **hoja del revisor**.
+
+```bash
+cd backend
+uv run drtc-consult eval --generator oracle --retrieval lexical --check-baseline   # la compuerta (sin red)
+uv run drtc-consult eval --generator adversarial                                    # los ataques (sin red)
+DRTC_ANSWER_PROVIDER=gemini uv run drtc-consult eval --generator real --limit 10 --cache --report
+```
+
+Dos preguntas de `golden-v1` no se pueden leer hoy y la compuerta lo registra (`KNOWN_UNREADABLE`): **q-026**
+(su disposición tiene un párrafo sustituido sin aplicar, se excluye a propósito) y **q-036** (un anexo de 35.000
+caracteres que no cabe en el presupuesto de evidencia).
 
 ## Formato de una pregunta (v1)
 

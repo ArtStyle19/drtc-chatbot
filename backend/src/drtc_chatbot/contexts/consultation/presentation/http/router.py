@@ -2,10 +2,11 @@
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
+from fastapi.sse import EventSourceResponse
 
 from drtc_chatbot.contexts.consultation.application.dto import (
     TERMINAL_EVENTS,
@@ -13,10 +14,15 @@ from drtc_chatbot.contexts.consultation.application.dto import (
     AnswerEvent,
     ConsultationEvent,
 )
-from drtc_chatbot.contexts.consultation.presentation.http.dependencies import Consultation
+from drtc_chatbot.contexts.consultation.presentation.http.dependencies import (
+    Consultation,
+    PreparedQuestion,
+)
 from drtc_chatbot.contexts.consultation.presentation.http.schemas import (
+    ConsultationEventOut,
     ConsultationIn,
     ConsultationOut,
+    to_event_out,
 )
 from drtc_chatbot.shared_kernel.presentation.http import CurrentActor
 
@@ -102,3 +108,29 @@ async def consult(
         return ConsultationOut.from_result(event.result, request_id)
     assert isinstance(event, TERMINAL_EVENTS)  # noqa: S101 - the error terminal event
     raise RuntimeError("The consultation ended in an unexpected error")
+
+
+@router.post(
+    "/stream",
+    response_class=EventSourceResponse,
+    summary="Preguntar con avance por etapas (SSE)",
+    description=(
+        "Mismo resultado que `POST /consultations`, pero con avance: cada evento es una línea `data:` con un "
+        "JSON que lleva `type` (`stage`, `sources`, `answer`, `abstention` o `error`). Orden: etapas y "
+        "`sources` (solo citas, antes de redactar) y **exactamente un** evento final. La respuesta no se "
+        "transmite por palabras: se revela completa y ya validada. Cerrar la conexión cancela el trabajo y la "
+        "llamada al proveedor. Una pregunta inválida o un límite excedido se responden como error HTTP normal "
+        "(422, 429), antes de abrir el flujo."
+    ),
+    responses=_PROBLEMS,
+)
+async def consult_stream(
+    request: Request, actor: CurrentActor, use_cases: Consultation, question: PreparedQuestion
+) -> AsyncIterable[ConsultationEventOut]:
+    request_id = getattr(request.state, "request_id", None)
+    stream = use_cases.ask_question.run(actor, question)
+    try:
+        async for event in stream:
+            yield to_event_out(event, request_id)
+    finally:
+        await stream.aclose()  # a client that leaves cancels the provider call and returns the slot

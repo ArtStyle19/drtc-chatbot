@@ -9,7 +9,7 @@ can forward all of them; there is EXACTLY ONE terminal event (answer, abstention
 import asyncio
 import time
 from collections import Counter
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass, field
 
 import structlog
@@ -39,6 +39,7 @@ from drtc_chatbot.contexts.consultation.application.ports import (
 from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy, abstain
 from drtc_chatbot.contexts.consultation.domain.answer import Abstention, AbstentionReason
 from drtc_chatbot.contexts.consultation.domain.errors import (
+    ConsultationBusyError,
     GenerationFailure,
     GenerationUnavailableError,
 )
@@ -117,24 +118,42 @@ class AskQuestion:
         g = self._generator
         return _NONE if g is None else GeneratorInfo(g.provider, g.model, g.demo)
 
-    async def execute(self, actor: Actor, raw_question: str) -> AsyncIterator[ConsultationEvent]:
-        # Invalid question and the limits raise HERE, before any event: the routes answer 422/429 normally.
+    def prepare(self, actor: Actor, raw_question: str) -> Question:
+        """Everything that must be refused BEFORE a response starts: an invalid question and the limits.
+
+        A stream cannot turn an error into an HTTP status once it is open, so the routes call this first and let
+        the usual handlers answer 422 or 429.
+        """
         question = Question.create(raw_question)
         self._limits.admit(actor.actor_id)
+        self._limits.ensure_capacity()
+        return question
+
+    async def execute(self, actor: Actor, raw_question: str) -> AsyncGenerator[ConsultationEvent]:
+        """``prepare`` and ``run`` in one: the question and the limits raise on the first iteration."""
+        question = self.prepare(actor, raw_question)
+        async for event in self.run(actor, question):
+            yield event
+
+    async def run(self, actor: Actor, question: Question) -> AsyncGenerator[ConsultationEvent]:
         run = _Run(
             question_chars=len(question.text),
             redactions={r.kind.value: r.count for r in question.redactions},
         )
         started = self._timer()
-        with self._limits.slot():
-            try:
-                async for event in self._run(actor, question, run, started):
-                    yield event
-            except Exception as error:
-                # Only the TYPE is logged: an SDK or validation error may repeat the question.
-                logger.error("consultation_failed", error_type=type(error).__name__)
-                self._record(run, started, outcome="error")
-                yield ErrorEvent("internal_error", _UNEXPECTED)
+        try:
+            with self._limits.slot():
+                try:
+                    async for event in self._run(actor, question, run, started):
+                        yield event
+                except Exception as error:
+                    # Only the TYPE is logged: an SDK or validation error may repeat the question.
+                    logger.error("consultation_failed", error_type=type(error).__name__)
+                    self._record(run, started, outcome="error")
+                    yield ErrorEvent("internal_error", _UNEXPECTED)
+        except ConsultationBusyError as busy:
+            # Another consultation took the last slot between prepare and run: the stream says so.
+            yield ErrorEvent(busy.code, busy.message)
 
     # ----------------------------------------------------------------------------------------- the flow
     async def _run(
