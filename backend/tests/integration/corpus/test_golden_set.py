@@ -15,7 +15,9 @@ from drtc_chatbot.contexts.legal_corpus.infrastructure.manifest_catalog import l
 from tests.conftest import CORPUS_MANIFEST, REPO_ROOT
 
 DATASETS_DIR = REPO_ROOT / "evaluation" / "datasets"
-DATASETS = sorted(DATASETS_DIR.glob("golden-*.jsonl"))  # the behaviour cases (answers-behaviour) have their own schema
+DATASETS = sorted(
+    DATASETS_DIR.glob("golden-*.jsonl")
+)  # the behaviour cases (answers-behaviour) have their own schema
 SCHEMA = DATASETS_DIR / "golden-questions.schema.json"
 REQUIRED_KEYS = {"id", "question", "intent", "audience", "answerable", "expected", "review_status"}
 
