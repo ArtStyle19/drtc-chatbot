@@ -119,6 +119,7 @@ class SearchPassages:
         editions = await self._editions.editions(actor)
 
         degraded: tuple[str, ...] = ()
+        best_similarity: float | None = None
         pool_units: list[_Unit] = []
         shown_units: list[_Unit] = []
         if content_text:
@@ -127,6 +128,8 @@ class SearchPassages:
                 content_text, vector, mode, instrument_id=None, degraded=degraded
             )
             pool_units = self._units(pool)
+            if pool.vector:
+                best_similarity = max(hit.score for hit in pool.vector)
             shown_units = (
                 pool_units
                 if instrument_id is None
@@ -155,6 +158,10 @@ class SearchPassages:
             facets=facets,
             reference=reference,
             latency_ms=round((self._timer() - started) * 1000, 1),
+            best_similarity=best_similarity,
+            embedding_model=self._provider.model
+            if best_similarity is not None and self._provider
+            else None,
         )
 
     # ------------------------------------------------------------------ the exact arm

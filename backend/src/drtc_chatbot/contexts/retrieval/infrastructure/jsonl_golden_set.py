@@ -39,7 +39,9 @@ class JsonlGoldenSet:
                 review_status=raw["review_status"],
                 tags=tuple(raw.get("tags", ())),
                 citations=tuple(
-                    GoldenCitation(c["version_id"], c["path"], c["provision"])
+                    GoldenCitation(
+                        c["version_id"], c["path"], c["provision"], c.get("supporting_text", "")
+                    )
                     for c in raw["expected"]["citations"]
                 ),
             )

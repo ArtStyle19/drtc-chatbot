@@ -149,13 +149,13 @@ layers = [
 name = "Domain layers are pure Python (no frameworks, ORM, HTTP or SDKs)"
 type = "forbidden"
 source_modules = ["drtc_chatbot.contexts.*.domain", "drtc_chatbot.shared_kernel.domain"]
-forbidden_modules = ["fastapi", "starlette", "pydantic", "pydantic_settings", "sqlalchemy", "psycopg", "httpx", "yaml", "structlog"]
+forbidden_modules = ["fastapi", "starlette", "pydantic", "pydantic_settings", "sqlalchemy", "psycopg", "httpx", "yaml", "structlog", "openai"]
 
 [[tool.importlinter.contracts]]
 name = "Application layers do not depend on delivery or persistence frameworks"
 type = "forbidden"
 source_modules = ["drtc_chatbot.contexts.*.application", "drtc_chatbot.shared_kernel.application"]
-forbidden_modules = ["fastapi", "starlette", "sqlalchemy", "psycopg", "httpx", "yaml"]
+forbidden_modules = ["fastapi", "starlette", "sqlalchemy", "psycopg", "httpx", "yaml", "openai"]
 
 [[tool.importlinter.contracts]]
 name = "Bounded contexts talk to each other only through their public api module"
@@ -175,3 +175,18 @@ name = "The shared kernel does not depend on any bounded context"
 type = "forbidden"
 source_modules = ["drtc_chatbot.shared_kernel"]
 forbidden_modules = ["drtc_chatbot.contexts"]
+
+[[tool.importlinter.contracts]]
+name = "Consultation reaches other contexts only from its infrastructure (anticorruption layer)"
+type = "forbidden"
+source_modules = [
+    "drtc_chatbot.contexts.consultation.domain",
+    "drtc_chatbot.contexts.consultation.application",
+    "drtc_chatbot.contexts.consultation.presentation",
+]
+forbidden_modules = [
+    "drtc_chatbot.contexts.retrieval",
+    "drtc_chatbot.contexts.legal_corpus",
+    "drtc_chatbot.contexts.ingestion",
+    "drtc_chatbot.contexts.identity",
+]

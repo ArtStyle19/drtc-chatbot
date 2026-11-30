@@ -26,6 +26,13 @@ def _default_evaluation_dir() -> Path:
     return Path(__file__).resolve().parents[4] / "evaluation"
 
 
+# Reasoning effort each provider accepts (read from their documentation on 2026-11-20).
+_REASONING_EFFORTS = {
+    "openai": frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max"}),
+    "gemini": frozenset({"minimal", "low", "medium", "high"}),
+}
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="DRTC_",
@@ -71,6 +78,64 @@ class Settings(BaseSettings):
     search_vector_weight: float = Field(default=6.0, gt=0)
     search_arm_top_n: int = Field(default=50, ge=1, le=200)
     search_vector_timeout_seconds: float = Field(default=3.0, gt=0)
+
+    # --- answers with validated citations (spec 005) ---------------------------------------------
+    # EXPLICIT choice (never inferred from a key: a key may exist only for the embeddings).
+    # Value none: the consultation answers with the sources found. Value fake: offline demo
+    # generator, never in staging/production. Models are pinned by name (an alias that moves
+    # would change the answers).
+    answer_provider: Literal["openai", "gemini", "fake", "none"] = "none"
+    openai_answer_model: str = "gpt-6-luna"
+    gemini_answer_model: str = "gemini-3.8-flash"
+    answer_reasoning_effort: str = "low"
+    answer_max_output_tokens: int = Field(
+        default=16_000, ge=1_000
+    )  # includes the model's reasoning
+    answer_timeout_seconds: float = Field(default=40.0, gt=0)  # one call to the provider
+    consultation_total_timeout_seconds: float = Field(default=60.0, gt=0)  # the whole consultation
+    answer_evidence_max_chars: int = Field(default=24_000, ge=1_000)
+    # Safety nets IN MEMORY, PER PROCESS (several processes: each has its own, research R19).
+    answer_max_concurrent: int = Field(default=4, ge=1)
+    answer_session_rate_per_minute: int = Field(default=6, ge=1)
+    answer_global_rate_per_minute: int = Field(default=30, ge=1)
+    answer_max_cost_per_query_usd: float = Field(default=0.10, gt=0)
+    answer_daily_cost_cap_usd: float = Field(default=5.0, gt=0)
+    # Abstention gate 1 (research R7): a threshold belongs to ONE embedding model; it only
+    # observes until `abstention_enforce` is switched on after calibrating it.
+    # `abstention_enforce` is switched on after calibrating it with the golden set.
+    abstention_enforce: bool = False
+    abstention_min_similarity_by_model: dict[str, float] = Field(default_factory=dict)
+    # In production an external provider receives text: the operator acknowledges its policy.
+    ai_data_policy_accepted: bool = False
+
+    @model_validator(mode="after")
+    def _check_answer_provider(self) -> Self:
+        protected = self.environment in {Environment.STAGING, Environment.PRODUCTION}
+        provider = self.answer_provider
+        if provider == "fake" and protected:
+            raise ValueError("DRTC_ANSWER_PROVIDER=fake is not allowed in staging or production")
+        if provider == "openai" and self.openai_api_key is None:
+            raise ValueError("DRTC_ANSWER_PROVIDER=openai needs DRTC_OPENAI_API_KEY")
+        if provider == "gemini" and self.gemini_api_key is None:
+            raise ValueError("DRTC_ANSWER_PROVIDER=gemini needs DRTC_GEMINI_API_KEY")
+        if provider in {"openai", "gemini"}:
+            allowed = _REASONING_EFFORTS[provider]
+            if self.answer_reasoning_effort not in allowed:
+                raise ValueError(
+                    f"DRTC_ANSWER_REASONING_EFFORT={self.answer_reasoning_effort!r} is not "
+                    f"valid for {provider}: "
+                    f"use one of {', '.join(sorted(allowed))}"
+                )
+        if (
+            provider in {"openai", "gemini"}
+            and self.environment is Environment.PRODUCTION
+            and not self.ai_data_policy_accepted
+        ):
+            raise ValueError(
+                "In production DRTC_AI_DATA_POLICY_ACCEPTED=true is required to send text to "
+                "an external AI provider"
+            )
+        return self
 
     @model_validator(mode="after")
     def _resolve_embedding_provider(self) -> Self:

@@ -106,3 +106,7 @@ class SearchResponse:
     facets: tuple[SearchFacet, ...]
     reference: str | None  # what was understood as a reference, e.g. "art. 5"
     latency_ms: float
+    # Cosine of the best passage of the meaning arm BEFORE the fusion, and the model that produced it (its scale
+    # depends on the model). None when that arm did not run or found nothing. Not part of the HTTP schema.
+    best_similarity: float | None = None
+    embedding_model: str | None = None

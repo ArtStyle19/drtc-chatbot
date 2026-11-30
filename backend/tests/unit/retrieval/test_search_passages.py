@@ -190,6 +190,32 @@ async def test_a_text_that_is_not_a_reference_is_searched_whole() -> None:
 
 
 # ------------------------------------------------------------------------------- fusion
+@pytest.mark.spec("005-FR-022")
+async def test_the_best_similarity_of_the_meaning_arm_is_reported_before_the_fusion_with_its_model() -> (
+    None
+):
+    index = ScriptedIndex(
+        lexical=[hit(LEY, "articulo:1", score=3.0)],
+        vector=[hit(RENAT, "articulo:9", score=0.82), hit(RENAT, "articulo:8", score=0.71)],
+    )
+
+    response = await run(search_with(index, FakeEmbeddingProvider()), "algo")
+
+    assert response.best_similarity == 0.82
+    assert response.embedding_model == "fake-hash-256"
+
+
+@pytest.mark.spec("005-FR-022")
+async def test_without_vector_hits_there_is_no_similarity_to_report() -> None:
+    index = ScriptedIndex(lexical=[hit(LEY, "articulo:1", score=3.0)])
+
+    words_only = await run(search_with(index), "algo", mode=SearchMode.LEXICAL)
+    nothing_found = await run(search_with(index), "algo")  # the meaning arm ran but found nothing
+
+    assert (words_only.best_similarity, words_only.embedding_model) == (None, None)
+    assert (nothing_found.best_similarity, nothing_found.embedding_model) == (None, None)
+
+
 @pytest.mark.spec("004-FR-008")
 async def test_what_both_arms_found_ranks_above_what_only_one_found_and_says_so() -> None:
     both = hit(TUO, "articulo:218/numeral:218.2", unit="articulo:218")
