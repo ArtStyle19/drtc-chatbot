@@ -121,3 +121,18 @@ def test_the_normalisation_of_a_text_is_idempotent() -> None:
     once = normalize("D.S. N.° 017 – “plazo” de  quince")
 
     assert normalize(once) == once
+
+
+@pytest.mark.spec("005-FR-039")
+def test_contains_measures_short_supporting_texts_that_a_quote_would_not_be_allowed() -> None:
+    from drtc_chatbot.contexts.consultation.domain.quote import contains, find_quote
+
+    text = "Artículo 219. Las resoluciones se notifican en el domicilio del administrado."
+
+    assert contains("se notifican en el domicilio", text)  # 5 words: fine to measure
+    assert not find_quote(
+        "se notifican en el domicilio", text
+    )  # but too short to be accepted as a model's quote
+    assert contains("SE NOTIFICAN  en el domicilio.", text)
+    assert not contains("se publican en el diario", text)
+    assert not contains("", text)

@@ -109,6 +109,25 @@ async def test_the_oracle_matches_a_unit_path_to_the_provision_inside_it_and_the
     assert {c.evidence_id for cl in child.draft.legal_basis for c in cl.citations} == {"E1"}
 
 
+async def test_an_oracle_without_expected_paths_uses_what_was_found_and_the_abstaining_one_always_declines() -> (
+    None
+):
+    from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
+        FixedOutcomeGenerator,
+    )
+
+    pack = make_pack()
+
+    free = await OracleAnswerGenerator([]).generate(request(pack))
+    declining = await FixedOutcomeGenerator().generate(request(pack))
+
+    assert (
+        free.draft.outcome is Outcome.ANSWER
+        and CitationValidator().validate(free.draft, pack).answer is not None
+    )
+    assert declining.draft.outcome is Outcome.OUT_OF_SCOPE
+
+
 async def test_the_oracle_says_there_is_not_enough_when_the_expected_provision_is_not_in_the_pack() -> (
     None
 ):

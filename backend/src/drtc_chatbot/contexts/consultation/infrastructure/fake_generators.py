@@ -88,6 +88,10 @@ class OracleAnswerGenerator(_Fake):
         self._expected = set(expected_paths)  # (version_id, path)
 
     async def generate(self, request: GenerationRequest) -> Generation:
+        if (
+            not self._expected
+        ):  # a question whose expected citation is a page, not a provision: use what was found
+            return self._generation(_draft(request.evidence.items, limit=3))
         wanted = [
             item
             for item in request.evidence.items
@@ -102,6 +106,19 @@ class OracleAnswerGenerator(_Fake):
             )
         ]
         return self._generation(_draft(wanted, limit=3))
+
+
+class FixedOutcomeGenerator(_Fake):
+    """The ideal answer to a question the norms do not cover: it says so (the oracle for unanswerable ones)."""
+
+    model = "oracle-abstain"
+
+    def __init__(self, outcome: Outcome = Outcome.OUT_OF_SCOPE) -> None:
+        self._outcome = outcome
+
+    async def generate(self, request: GenerationRequest) -> Generation:
+        del request  # the answer does not depend on what was found
+        return self._generation(DraftAnswer(outcome=self._outcome))
 
 
 class AdversarialAnswerGenerator(_Fake):

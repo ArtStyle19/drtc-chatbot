@@ -1,0 +1,23 @@
+{
+  "recorded_on": "2026-11-30",
+  "dataset": "golden-v1",
+  "generator": "oracle",
+  "retrieval": "lexical",
+  "questions": 61,
+  "metrics": {
+    "questions": 61,
+    "answerable": 52,
+    "validated_rate": 0.9615,
+    "false_abstention_rate": 0.0385,
+    "correct_abstention_rate": 1.0,
+    "dropped_claim_rate": 0.0,
+    "citation_precision": 0.9651,
+    "citation_coverage": 1.0,
+    "support_in_context": 0.9508,
+    "behaviour_cases": 0,
+    "behaviour_pass_rate": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "cost_usd": 0.0
+  }
+}

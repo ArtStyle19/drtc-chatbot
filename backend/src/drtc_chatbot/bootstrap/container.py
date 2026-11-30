@@ -5,9 +5,9 @@ to read. Revisit a DI library (e.g. dishka) only when this file becomes hard to 
 """
 
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
@@ -16,12 +16,40 @@ from drtc_chatbot.bootstrap.settings import Settings
 from drtc_chatbot.contexts.consultation.application.ask_question import AskQuestion, AskSettings
 from drtc_chatbot.contexts.consultation.application.evidence_pack import EvidencePackBuilder
 from drtc_chatbot.contexts.consultation.application.limits import ConsultationLimits, LimitSettings
-from drtc_chatbot.contexts.consultation.application.ports import AnswerGenerator
-from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy
-from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
-    ExtractiveAnswerGenerator,
+from drtc_chatbot.contexts.consultation.application.ports import (
+    AnswerGenerator,
+    AnswersEvaluationStore,
+    GoldenCaseSource,
 )
-from drtc_chatbot.contexts.consultation.infrastructure.retrieval_evidence import RetrievalEvidence
+from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import (
+    CollectingSink,
+    EvaluationRig,
+    RecordingPackBuilder,
+    RunAnswerEvaluation,
+)
+from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy
+from drtc_chatbot.contexts.consultation.domain.evaluation import EvalCase
+from drtc_chatbot.contexts.consultation.domain.pricing import estimate_tokens, worst_case_cost
+from drtc_chatbot.contexts.consultation.infrastructure.answers_report_files import (
+    AnswersReportFiles,
+)
+from drtc_chatbot.contexts.consultation.infrastructure.attack_gate import (
+    AttackOutcome,
+    PoisonedPackBuilder,
+    run_attack_gate,
+)
+from drtc_chatbot.contexts.consultation.infrastructure.attacks import Attack
+from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
+    AdversarialAnswerGenerator,
+    ExtractiveAnswerGenerator,
+    FixedOutcomeGenerator,
+    OracleAnswerGenerator,
+)
+from drtc_chatbot.contexts.consultation.infrastructure.golden_cases import EvaluationDatasets
+from drtc_chatbot.contexts.consultation.infrastructure.retrieval_evidence import (
+    ExpectedUnitsInjector,
+    RetrievalEvidence,
+)
 from drtc_chatbot.contexts.consultation.infrastructure.structlog_metrics import StructlogMetricsSink
 from drtc_chatbot.contexts.identity.infrastructure.anonymous_identity_provider import (
     AnonymousIdentityProvider,
@@ -56,7 +84,7 @@ from drtc_chatbot.contexts.legal_corpus.infrastructure.manifest_catalog import (
 from drtc_chatbot.contexts.legal_corpus.infrastructure.manifest_reader import YamlManifestReader
 from drtc_chatbot.contexts.legal_corpus.infrastructure.sql_reading import SqlReadingStore
 from drtc_chatbot.contexts.legal_corpus.infrastructure.sql_store import SqlLegalCorpusStore
-from drtc_chatbot.contexts.retrieval.api import LookupReference
+from drtc_chatbot.contexts.retrieval.api import LookupReference, SearchMode
 from drtc_chatbot.contexts.retrieval.application.build_index import BuildIndex
 from drtc_chatbot.contexts.retrieval.application.embed_passages import EmbedPassages
 from drtc_chatbot.contexts.retrieval.application.exact_retriever import ExactRetriever
@@ -84,7 +112,7 @@ from drtc_chatbot.contexts.retrieval.infrastructure.legal_corpus_passages import
 from drtc_chatbot.contexts.retrieval.infrastructure.openai_embeddings import OpenAIEmbeddingProvider
 from drtc_chatbot.contexts.retrieval.infrastructure.query_cache import QueryCachingEmbeddingProvider
 from drtc_chatbot.contexts.retrieval.infrastructure.sql_passage_index import SqlPassageIndex
-from drtc_chatbot.shared_kernel.application import Clock, IdentityProvider
+from drtc_chatbot.shared_kernel.application import Actor, Clock, IdentityProvider
 from drtc_chatbot.shared_kernel.infrastructure.database import create_database_engine
 from drtc_chatbot.shared_kernel.infrastructure.system_clock import SystemClock
 
@@ -148,6 +176,31 @@ class ConsultationModule:
 
 
 @dataclass(frozen=True, slots=True)
+class GeneratorDescription:
+    """What a person must know before text goes to a generator: who, how much, which policy."""
+
+    provider: str
+    model: str
+    external: bool
+    data_notice: str | None
+    worst_case_cost_usd: float | None  # per question; None when the price is unknown
+
+
+@dataclass(frozen=True, slots=True)
+class ConsultationCliModule:
+    """What ``drtc-consult`` needs: datasets, evaluation files and the rigs to measure with."""
+
+    datasets: GoldenCaseSource
+    store: AnswersEvaluationStore
+    clock: Clock
+    evaluation: Callable[[str, str], RunAnswerEvaluation]  # (generator, retrieval)
+    describe: Callable[[str], GeneratorDescription | None]  # (generator) None if it cannot run
+    attack_gate: Callable[[str, Actor, EvalCase], Awaitable[list[AttackOutcome]]]
+    ask: Callable[[str], AskQuestion | None]  # (provider)
+    generators: tuple[str, ...] = field(default=("oracle", "extractive", "real"))
+
+
+@dataclass(frozen=True, slots=True)
 class Container:
     settings: Settings
     engine: AsyncEngine
@@ -158,6 +211,7 @@ class Container:
     retrieval: RetrievalModule
     retrieval_cli: RetrievalCliModule
     consultation: ConsultationModule
+    consultation_cli: ConsultationCliModule
 
     async def aclose(self) -> None:
         await self.engine.dispose()
@@ -195,6 +249,32 @@ def build_answer_generator(settings: Settings) -> AnswerGenerator | None:
             "(spec 005, stage S4)"
         )
     return None
+
+
+_EVALUATION_LIMITS = LimitSettings(
+    max_concurrent=1,
+    session_per_minute=100_000,
+    global_per_minute=100_000,
+    max_cost_per_query_usd=0.10,
+    daily_cost_cap_usd=1_000.0,
+)  # an evaluation is one person at a terminal: only the per-question cost cap stays meaningful
+
+
+def describe_generator(
+    settings: Settings, generator: AnswerGenerator | None
+) -> GeneratorDescription | None:
+    if generator is None:
+        return None
+    chars = (
+        settings.answer_evidence_max_chars + 6_000 + 600
+    )  # evidence + prompt + question, upper bound
+    worst = worst_case_cost(
+        estimate_tokens(chars), settings.answer_max_output_tokens, generator.model
+    )
+    return GeneratorDescription(
+        generator.provider, generator.model, generator.external, generator.data_notice,
+        worst if generator.external else 0.0,
+    )  # fmt: skip
 
 
 def build_container(settings: Settings, *, remember_queries: bool = False) -> Container:
@@ -267,6 +347,94 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             total_timeout_seconds=settings.consultation_total_timeout_seconds,
         ),
     )
+    datasets = EvaluationDatasets(settings.evaluation_dir)
+    answers_store = AnswersReportFiles(settings.evaluation_dir)
+    ask_settings = AskSettings(
+        max_output_tokens=settings.answer_max_output_tokens,
+        answer_timeout_seconds=settings.answer_timeout_seconds,
+        total_timeout_seconds=settings.consultation_total_timeout_seconds,
+    )
+
+    def evaluation_rig(
+        case: EvalCase,
+        generator: AnswerGenerator | None,
+        retrieval: str,
+        *,
+        inject: bool = False,
+        attack: Attack | None = None,
+    ) -> EvaluationRig:
+        mode = SearchMode.LEXICAL if retrieval == "lexical" else SearchMode.HYBRID
+        evidence = RetrievalEvidence(search, GetReadingUnit(reading), mode=mode)
+        retriever = (
+            ExpectedUnitsInjector(
+                evidence, GetReadingUnit(reading), [(e.version_id, e.path) for e in case.expected]
+            )
+            if inject and case.expected
+            else evidence
+        )
+        sink = CollectingSink()
+        packs = (
+            PoisonedPackBuilder(max_chars=settings.answer_evidence_max_chars, poison=attack.poison)
+            if attack is not None and attack.poison is not None
+            else RecordingPackBuilder(max_chars=settings.answer_evidence_max_chars)
+        )
+        ask = AskQuestion(
+            retriever=retriever,
+            generator=generator,
+            limits=ConsultationLimits(_EVALUATION_LIMITS, monotonic=time.monotonic),
+            policy=AbstentionPolicy(),
+            pack_builder=packs,
+            metrics=sink,
+            settings=ask_settings,
+        )
+        return EvaluationRig(ask, packs, sink)
+
+    def chosen_generator(name: str, case: EvalCase) -> AnswerGenerator | None:
+        if name == "oracle":
+            if not case.answerable:
+                return FixedOutcomeGenerator()
+            return OracleAnswerGenerator([(e.version_id, e.path) for e in case.expected])
+        if name == "extractive":
+            return ExtractiveAnswerGenerator()
+        return build_answer_generator(settings)  # "real": what DRTC_ANSWER_PROVIDER says
+
+    def evaluation(generator: str, retrieval: str) -> RunAnswerEvaluation:
+        return RunAnswerEvaluation(
+            datasets,
+            lambda case: evaluation_rig(
+                case, chosen_generator(generator, case), retrieval, inject=generator == "oracle"
+            ),
+            now=clock.now,
+        )
+
+    async def attack_gate(retrieval: str, actor: Actor, case: EvalCase) -> list[AttackOutcome]:
+        return await run_attack_gate(
+            lambda attack: evaluation_rig(
+                case, AdversarialAnswerGenerator(attack), retrieval, attack=attack
+            ),
+            actor,
+            case,
+        )
+
+    def describe(generator: str) -> GeneratorDescription | None:
+        sample = EvalCase("describe", "", "golden", "draft", answerable=True)
+        return describe_generator(settings, chosen_generator(generator, sample))
+
+    def cli_ask(provider: str) -> AskQuestion | None:
+        generator = (
+            ExtractiveAnswerGenerator()
+            if provider == "fake"
+            else build_answer_generator(settings.model_copy(update={"answer_provider": provider}))
+        )
+        return AskQuestion(
+            retriever=RetrievalEvidence(search, GetReadingUnit(reading)),
+            generator=generator,
+            limits=ConsultationLimits(_EVALUATION_LIMITS, monotonic=time.monotonic),
+            policy=AbstentionPolicy(),
+            pack_builder=EvidencePackBuilder(max_chars=settings.answer_evidence_max_chars),
+            settings=ask_settings,
+        )
+
     return Container(
         settings=settings,
         engine=engine,
@@ -290,6 +458,15 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
         ),
         retrieval=RetrievalModule(lookup_reference=lookup, search_passages=search),
         consultation=ConsultationModule(ask_question=ask_question),
+        consultation_cli=ConsultationCliModule(
+            datasets=datasets,
+            store=answers_store,
+            clock=clock,
+            evaluation=evaluation,
+            describe=describe,
+            attack_gate=attack_gate,
+            ask=cli_ask,
+        ),
         retrieval_cli=RetrievalCliModule(
             run_evaluation=RunEvaluation(directory),
             build_index=BuildIndex(passage_source, passage_index),
@@ -326,5 +503,17 @@ async def retrieval_module(settings: Settings | None = None) -> AsyncIterator[Re
     container = build_container(settings or Settings(), remember_queries=True)
     try:
         yield container.retrieval_cli
+    finally:
+        await container.aclose()
+
+
+@asynccontextmanager
+async def consultation_module(
+    settings: Settings | None = None,
+) -> AsyncIterator[ConsultationCliModule]:
+    """Use-case bundle for ``drtc-consult``; closes the database pool when done."""
+    container = build_container(settings or Settings(), remember_queries=True)
+    try:
+        yield container.consultation_cli
     finally:
         await container.aclose()

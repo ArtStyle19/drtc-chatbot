@@ -24,3 +24,9 @@ Medición del brazo de significado y de la combinada con `gemini-embedding-2` (c
 - **lexical**: unidad acierto@10 67 %, MRR 0.445 (sin cambios)
 - **vector** (`gemini-embedding-2`): unidad acierto@10 100 %, MRR 0.907
 - **hybrid** (k = 5, significado × 6): unidad acierto@10 100 %, MRR 0.907
+
+## 2026-11-30
+
+Línea base inicial de respuestas (oráculo con rutas esperadas inyectadas, recuperación léxica). 50 de 52 preguntas con respuesta se responden: q-026 (párrafo sustituido sin aplicar, se excluye a propósito) y q-036 (anexo de 35.000 caracteres que no cabe en el presupuesto de evidencia) no pueden leerse hoy.
+
+- **respuestas** (oracle, lexical): validadas 96 %, falsa abstención 4 %, abstención correcta 100 %, afirmaciones descartadas 0 %, precisión de citas 97 %, cobertura de citas 100 %, soporte en contexto 95 %

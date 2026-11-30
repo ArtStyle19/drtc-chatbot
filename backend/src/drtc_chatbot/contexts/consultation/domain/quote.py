@@ -77,3 +77,13 @@ def check_quote(quote: str, *, haystack: str) -> QuoteCheck:
 
 def find_quote(quote: str, text: str) -> bool:
     return check_quote(quote, haystack=normalize(text)) is QuoteCheck.OK
+
+
+def contains(needle: str, text: str) -> bool:
+    """Whether ``needle`` is in ``text`` once both are normalised, WHATEVER its length.
+
+    ``find_quote`` is the validator's rule for a model's quote (it demands 6 words so that a few common words do
+    not pass as evidence). This one is for measuring: the supporting text a reviewer wrote may be short.
+    """
+    wanted = normalize(needle).strip(_EDGE)
+    return bool(wanted) and wanted in normalize(text)

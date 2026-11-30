@@ -5,6 +5,8 @@ constitution live here: only the CURRENT text of a provision is taken (``Reading
 ``history``: replaced text is not in force), and the citation the person sees is the one the corpus wrote.
 """
 
+from collections.abc import Sequence
+
 import structlog
 
 from drtc_chatbot.contexts.consultation.application.dto import (
@@ -22,14 +24,19 @@ logger = structlog.get_logger(__name__)
 
 
 class RetrievalEvidence:
-    def __init__(self, search: SearchPassages, reading: GetReadingUnit) -> None:
+    def __init__(
+        self,
+        search: SearchPassages,
+        reading: GetReadingUnit,
+        *,
+        mode: SearchMode = SearchMode.HYBRID,
+    ) -> None:
         self._search = search
         self._reading = reading
+        self._mode = mode  # lexical is for evaluations that must not call the embeddings provider
 
     async def retrieve(self, actor: Actor, question: str, *, max_units: int) -> RetrievedEvidence:
-        response = await self._search.execute(
-            actor, question, limit=max_units, mode=SearchMode.HYBRID
-        )
+        response = await self._search.execute(actor, question, limit=max_units, mode=self._mode)
         units: list[RetrievedUnit] = []
         for result in response.results[:max_units]:
             try:
@@ -84,3 +91,55 @@ def _retrieved_node(
         review_warnings=tuple(warning.code for warning in node.warnings),
         matched=matched,
     )
+
+
+class ExpectedUnitsInjector:
+    """EvidenceRetriever for the ORACLE of the evaluation: the expected provisions are guaranteed to be read.
+
+    The gate must tell apart a failure of the retrieval (measured on its own) from a failure of the validator, so
+    the ideal generator is handed the units the golden set expects, whatever the search found.
+    """
+
+    def __init__(
+        self,
+        inner: RetrievalEvidence,
+        reading: GetReadingUnit,
+        expected: Sequence[tuple[str, str]],
+    ) -> None:
+        self._inner = inner
+        self._reading = reading
+        self._expected = tuple(expected)  # (version_id, path)
+
+    async def retrieve(self, actor: Actor, question: str, *, max_units: int) -> RetrievedEvidence:
+        found = await self._inner.retrieve(actor, question, max_units=max_units)
+        injected: list[RetrievedUnit] = []
+        for version_id, path in self._expected:
+            try:
+                unit = await self._reading.execute(
+                    actor, version_id.split("@", maxsplit=1)[0], path, version_id=version_id
+                )
+            except NotFoundError:
+                continue
+            status = Verification.parse(str(unit.edition.verification_status.value))
+            nodes = tuple(
+                _retrieved_node(
+                    unit,
+                    node,
+                    status,
+                    matched=node.path == path or node.path.startswith(path + "/"),
+                )
+                for node in unit.nodes
+            )
+            injected.append(RetrievedUnit(unit.unit_path, nodes))
+        seen = {(u.nodes[0].version_id, u.unit_path) for u in injected if u.nodes}
+        rest = tuple(
+            u
+            for u in found.units
+            if not u.nodes or (u.nodes[0].version_id, u.unit_path) not in seen
+        )
+        return RetrievedEvidence(
+            units=(*injected, *rest),
+            best_similarity=found.best_similarity,
+            embedding_model=found.embedding_model,
+            degraded=found.degraded,
+        )

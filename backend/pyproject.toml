@@ -23,6 +23,7 @@ dependencies = [
 [project.scripts]
 drtc-ingest = "drtc_chatbot.entrypoints.cli.ingest:main"
 drtc-retrieval = "drtc_chatbot.entrypoints.cli.retrieval:main"
+drtc-consult = "drtc_chatbot.entrypoints.cli.consult:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
@@ -79,7 +80,9 @@ ignore = [
 "src/drtc_chatbot/contexts/consultation/application/ask_question.py" = ["BLE001", "PLR0915"]
 # Tests of the consultation: compound asserts read better as one fact, and some import inside a test on purpose.
 "tests/e2e/test_consultation*.py" = ["PT018"]
-"tests/unit/consultation/**/*.py" = ["PT018", "PLC0415", "E501", "RUF001", "RUF002", "B008", "PLR0913", "PLR0917", "PLC0207", "SLF001"]
+"tests/e2e/test_answers_gate.py" = ["PT018"]
+"tests/integration/consultation/**/*.py" = ["PT018"]
+"tests/unit/consultation/**/*.py" = ["PT018", "PLC0415", "E501", "RUF001", "RUF002", "B008", "PLR0913", "PLR0917", "PLC0207", "SLF001", "FBT003"]
 "src/drtc_chatbot/contexts/retrieval/**/*.py" = ["E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "RUF001", "RUF002"]
 # FastAPI routers declare each query parameter as an argument; the CLI/ingestion samples use random sampling.
 "src/drtc_chatbot/contexts/*/presentation/http/router.py" = ["PLR0917", "E501"]
@@ -88,6 +91,7 @@ ignore = [
 # Typer builds the CLI from nested command functions and boolean flag options.
 "src/drtc_chatbot/contexts/ingestion/presentation/cli/app.py" = ["PLR0915", "FBT002"]
 "src/drtc_chatbot/contexts/retrieval/presentation/cli/app.py" = ["PLR0915", "PLR0913", "PLR0917", "FBT002", "E501"]
+"src/drtc_chatbot/contexts/consultation/presentation/cli/app.py" = ["PLR0915", "FBT002", "FBT001", "B019"]
 "src/drtc_chatbot/contexts/retrieval/presentation/cli/render.py" = ["E501"]
 "src/drtc_chatbot/contexts/retrieval/presentation/http/search_router.py" = ["FBT002", "E501"]
 "src/drtc_chatbot/contexts/retrieval/presentation/http/search_schemas.py" = ["E501"]
