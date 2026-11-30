@@ -47,8 +47,8 @@ documentación no dice se marca *no documentado* y el adaptador lo trata de form
      guion blando eliminado; **guion de fin de renglón** (`pala-\nbra`) unido; espacio duro y saltos → un espacio; mayúsculas → minúsculas
      (`casefold`); **las tildes se conservan** (`año` ≠ `ano`, «sí» ≠ «si»).
   2. **Coincidencia**: la frase normalizada debe ser subcadena de un ítem **que la afirmación cita**; `[...]` o `…` separan fragmentos que
-     deben aparecer **en orden**; mínimo **6 palabras** en total (sin contar `[...]`).
-  3. **Reglas por tipo**: `rule` exige ≥ 1 cita con frase válida (una frase que falla se descarta; si era la única, falla la afirmación);
+     deben aparecer **en orden**; mínimo **6 palabras** en total (sin contar `[...]`) y **≥ 3 palabras por fragmento** cuando hay varios; las **comillas** (rectas, angulares, curvas) se ignoran en ambos textos.
+  3. **Reglas por tipo**: `rule` exige ≥ 1 cita con frase válida; **una frase presente pero errónea (no encontrada o demasiado corta) descarta la afirmación entera** (decisión de implementación: una cita inventada indica que el modelo no es fiable en esa afirmación);
      `interpretation` y `recommendation` exigen ≥ 1 identificador existente, la frase es opcional pero, si viene, se valida igual.
   4. **Anclaje numérico** (R4) y **vigencia** (R5).
   5. **Resultado por sección**: conclusión con cualquier afirmación fallida ⇒ **abstención** (`unsupported_claims`); una sección sin

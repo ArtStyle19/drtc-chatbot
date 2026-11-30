@@ -45,7 +45,7 @@ Inmutable; se identifica por su huella.
 
 ### Resultado de validar
 
-- `ValidatedClaim{text, kind, citations[{evidence_id, quote | None}]}` — solo lo que sobrevivió; las frases que no validaron se **quitan de la cita**.
+- `ValidatedClaim{text, kind, citations[{evidence_id, quote | None}]}` — solo lo que sobrevivió; una afirmación con una frase errónea **no sobrevive** (no se le quita la frase: se descarta entera).
 - `DroppedClaim{section, reason}` — `reason` ∈ {`unknown_evidence_id`, `quote_missing`, `quote_not_found`, `quote_too_short`, `number_not_grounded`, `validity_claim`, `no_citation`}; **sin el texto de la afirmación** (solo para métricas).
 - `ValidatedAnswer{sections, omitted_claims, validity_statement, evidence_state, disclaimer}`.
   - `evidence_state{cited, verified_current, unverified}`: cuántas **disposiciones distintas** se citaron y de qué estado.
