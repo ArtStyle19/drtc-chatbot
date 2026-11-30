@@ -38,7 +38,7 @@ Inmutable; se identifica por su huella.
 
 ### `Claim`, `Citation`, `DraftAnswer`
 
-- `Citation{evidence_id, quote | None}` — `quote` es la frase literal que el modelo dice haber tomado del pasaje.
+- `Citation{evidence_id, quote | None}` — `quote` es la frase literal que el modelo dice haber tomado del pasaje. (En la respuesta al cliente el mismo valor se llama `source_id` y apunta a `sources[].id`: el modelo cita *evidencia*, la persona ve *fuentes*; nunca ve el identificador, ve la cita del servidor.)
 - `Claim{text, kind ∈ {rule, interpretation, recommendation}, citations[]}`.
 - `DraftAnswer{outcome ∈ {answer, insufficient_evidence, out_of_scope}, conclusion[], legal_basis[], analysis[], exceptions_and_limits[], missing_information | None}`.
   Es lo que **propone** el modelo; **no es visible** hasta pasar por el validador.

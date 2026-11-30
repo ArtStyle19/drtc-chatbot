@@ -177,6 +177,8 @@ class AnswerGenerator(Protocol):
     @property
     def external(self) -> bool: ...       # True when the text leaves the server
     @property
+    def demo(self) -> bool: ...           # True only for the extractive demo generator (the screen says «Modo demostración»)
+    @property
     def data_notice(self) -> str | None: ...
     async def generate(self, request: GenerationRequest) -> Generation: ...
 ```
@@ -197,6 +199,20 @@ class EvidenceRetriever(Protocol):
 
 `RetrievedEvidence{units[], best_similarity | None, embedding_model | None, degraded: tuple[str, ...]}`; el adaptador (`consultation/infrastructure`, el **único** lugar que importa `retrieval.api` y
 `legal_corpus.api`) llama a `SearchPassages` (híbrida; la referencia exacta va primero) y arma los elementos con `GetReadingUnit`.
+
+## 5 bis. Puertos de evaluación (aplicación)
+
+```python
+class GoldenCaseSource(Protocol):      # questions of golden-v1.jsonl and the cases of answers-behaviour.jsonl
+    def load(self, dataset: str) -> Sequence[EvaluationCase]: ...
+
+class AnswersEvaluationStore(Protocol):   # baseline, report (.json and the reviewer's sheet .md) and CHANGELOG entry
+    def read_baseline(self) -> Mapping[str, Any]: ...
+    def write_baseline(self, metrics: Mapping[str, Any], *, reason: str) -> None: ...
+    def write_report(self, report: AnswersReport) -> tuple[Path, Path]: ...
+```
+
+Los adaptadores viven en `consultation/infrastructure/` (`golden_cases.py` usa `retrieval.api`; `answers_report_files.py` escribe en `evaluation/`); la aplicación solo conoce los puertos.
 
 ## 6. Garantías de privacidad (comprobables)
 

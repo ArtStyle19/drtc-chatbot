@@ -135,6 +135,9 @@ backend/src/drtc_chatbot/contexts/
     │   ├── chat_completions_generator.py   OpenAI y Gemini (chat.completions.parse; mensajes fijos; from None)
     │   ├── answer_schema.py            modelo pydantic estricto (una sola definición)
     │   ├── fake_generators.py          extractivo (demostración), oráculo, adversarial
+    │   ├── attacks.py                  tabla nombrada de ataques (la usan el generador adversarial, la CLI y las pruebas)
+    │   ├── golden_cases.py             GoldenCaseSource sobre retrieval.api (único importador del cargador)
+    │   ├── answers_report_files.py     AnswersEvaluationStore: línea base, informe .json/.md (hoja del revisor), CHANGELOG
     │   ├── prompts/answer.v1.md        prompt versionado
     │   └── eval_cache.py               caché de disco solo de evaluación
     └── presentation/
