@@ -13,6 +13,10 @@ x-backend-env: &backend-env
 services:
   db:
     image: pgvector/pgvector:0.8.7-pg18-trixie
+    # The data lives in the named volume `db-data` (below): it survives restarts of the machine and of
+    # Docker, and `docker compose down`. ONLY `docker compose down -v` or `docker volume rm` delete it
+    # (the vectors cost days of embedding quota: `make db-dump` keeps a copy). Comes back by itself after a reboot.
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${DRTC_DB_NAME:-drtc_chatbot}
       POSTGRES_USER: ${DRTC_DB_USER:-drtc}

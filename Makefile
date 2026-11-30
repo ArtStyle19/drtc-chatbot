@@ -37,6 +37,26 @@ test-db: ## Throwaway PostgreSQL+pgvector on :55432 for DB tests (host network; 
 test-db-stop: ## Stop the throwaway test database
 	-docker rm -f drtc-test-db
 
+# The PERSISTENT development database (make dev-db) lives in the Docker volume `drtc-chatbot_db-data`: it survives
+# reboots. It holds the embeddings, which cost days of provider quota: keep copies. The tests NEVER use it
+# (they empty every table they touch and refuse a database that is not named like a test one).
+DEV_DB ?= drtc_chatbot
+DEV_DB_USER ?= drtc
+BACKUP_DIR ?= backups
+
+.PHONY: db-dump
+db-dump: ## Copy the persistent development database to backups/ (git-ignored)
+	@mkdir -p $(BACKUP_DIR)
+	@f="$(BACKUP_DIR)/$(DEV_DB)-$$(date +%Y%m%d-%H%M%S).dump"; \
+	docker compose exec -T db pg_dump -U $(DEV_DB_USER) -d $(DEV_DB) -Fc > "$$f" && ls -lh "$$f"
+
+.PHONY: db-restore
+db-restore: ## Restore a copy: make db-restore FILE=backups/<file>.dump [DEV_DB=name]  (REPLACES that database's contents)
+	@test -n "$(FILE)" -a -f "$(FILE)" || { echo 'usage: make db-restore FILE=backups/<file>.dump [DEV_DB=name]  (REPLACES the contents of $(DEV_DB))'; exit 2; }
+	docker compose exec -T db createdb -U $(DEV_DB_USER) $(DEV_DB) 2>/dev/null || true
+	docker compose exec -T db pg_restore -U $(DEV_DB_USER) -d $(DEV_DB) --clean --if-exists --no-owner < "$(FILE)"
+	@echo "Restored $(FILE) into $(DEV_DB)."
+
 .PHONY: migrate
 migrate: ## Apply database migrations to the dev database
 	$(BACKEND) uv run alembic upgrade head

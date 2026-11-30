@@ -21,6 +21,27 @@ make dev-backend        # http://localhost:8000/api/docs
 make dev-frontend       # http://localhost:4200
 ```
 
+## Base de datos de desarrollo: persistente
+
+`make dev-db` levanta PostgreSQL + pgvector con el volumen con nombre `drtc-chatbot_db-data` y `restart: unless-stopped`:
+**sobrevive a reiniciar el equipo y Docker, y a `docker compose down`**, y vuelve a arrancar sola. Guarda el corpus ingerido, el índice de
+búsqueda y los **vectores de significado** (que cuestan días de cuota del proveedor: ≈ 1.000 textos al día por proyecto en el plan gratuito de Gemini).
+
+```bash
+make dev-db && make migrate && make ingest && make index     # primera vez (la ingesta tarda ≈ 1 minuto)
+make embed                                                   # vectores: pide confirmación; se detiene solo al llegar al tope diario y se reanuda
+make db-dump                                                 # copia a backups/ (ignorada por git); hágala tras cada tanda de vectores
+make db-restore FILE=backups/drtc_chatbot-AAAAMMDD-HHMMSS.dump [DEV_DB=otra_base]    # REEMPLAZA el contenido de esa base
+```
+
+**Lo único que borra esos datos** es `docker compose down -v`, `docker volume rm drtc-chatbot_db-data` o `docker volume prune` (no los use). `make down` **no**
+usa `-v`. Si cambia la ingesta (por ejemplo, una corrección del analizador), cree una base nueva en vez de reingerir encima: renombre la vieja
+(`ALTER DATABASE drtc_chatbot RENAME TO drtc_chatbot_<motivo>`), `CREATE DATABASE drtc_chatbot`, `make migrate && make ingest && make index`; las bases viejas
+quedan en el mismo volumen.
+
+**Las pruebas nunca usan esta base.** Vacían (`TRUNCATE`) todas las tablas de la base que reciban: por eso `DRTC_TEST_DATABASE_URL` debe apuntar a una base
+**desechable cuyo nombre contenga `test`** (`make test-db`) y las pruebas **se niegan** a correr contra otra (`tests/conftest.py`, `assert_disposable_database`).
+
 ## Ingesta y pruebas con base de datos
 
 ```bash
