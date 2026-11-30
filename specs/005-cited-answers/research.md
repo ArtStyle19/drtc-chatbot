@@ -214,9 +214,41 @@ Los precios van en una tabla del dominio (`pricing.py`) con fecha de lectura; el
 
 | # | Qué comprobar | Criterio de aceptación | Si falla |
 |---|---|---|---|
-| 1 | Que `openapi-typescript` 7.13 genere tipos de los eventos de una ruta con `EventSourceResponse` | Los tipos de `stage`/`sources`/`answer`/`abstention`/`error` aparecen en `schema.d.ts` y `make openapi` queda estable | Tipos a mano + prueba de capturas reales (R10) |
-| 2 | Que los 61 `supporting_text` del golden set sean subcadena normalizada de su disposición con el normalizador de R3 | ≥ 95 % (SC-003); lista de los que fallan y por qué | Afinar el normalizador (guiones, comillas, `N.°`) antes de escribir el validador |
+| 1 ✅ | Que `openapi-typescript` 7.13 genere tipos de los eventos de una ruta con `EventSourceResponse` | Los tipos de `stage`/`sources`/`answer`/`abstention`/`error` aparecen en `schema.d.ts` y `make openapi` queda estable | Tipos a mano + prueba de capturas reales (R10) |
+| 2 ✅ | Que los 61 `supporting_text` del golden set sean subcadena normalizada de su disposición con el normalizador de R3 | ≥ 95 % (SC-003); lista de los que fallan y por qué | Afinar el normalizador (guiones, comillas, `N.°`) antes de escribir el validador |
 | 3 | Que Gemini acepte `chat.completions.parse` con el esquema de R2 (salida estricta, `reasoning_effort`, `usage`, `finish_reason`) y que OpenAI lo acepte con transporte simulado | Una llamada real **mínima** a Gemini (centavos) **solo tras mostrar la estimación y recibir confirmación**: respuesta que valida contra el esquema; se anota qué campos de `usage` y `finish_reason` vienen | Ajustar el esquema (p. ej. sin uniones nulas) o cambiar a JSON mode + validación propia |
+
+### Resultados (2026-11-30)
+
+- **R17-1 ✅ (tipos de eventos SSE)**: FastAPI 0.163.1 describe la ruta con `itemSchema` dentro de un documento `openapi: 3.1.0`, y el `data` de cada evento con `contentSchema`. `openapi-typescript` 7.13 **no tipa la respuesta** de la operación,
+  pero **sí genera los esquemas de los modelos** de los eventos (`StageEvent`, `SourcesEvent`, `AnswerEvent`…) en `components.schemas`, y de ahí salen los tipos de `core/api/models.ts`. Con eventos **nombrados**
+  (`ServerSentEvent(event="stage")`) el tipo de `data` se pierde (queda `string`). **Decisión**: los eventos son modelos pydantic con un campo discriminador `type` **dentro del JSON** (`data: {"type":"stage","stage":"searching"}`);
+  el cliente discrimina por `type`. FastAPI ya envía `Cache-Control: no-cache` y `X-Accel-Buffering: no` por sí mismo y el formato es `data: <json>\n\n`. Prueba de concepto en el área de trabajo temporal (nada en el repositorio).
+- **R17-2 ✅ (citas textuales frente al corpus)**: **60 de 60 citas (100 %)** de `golden-v1.jsonl` son subcadena normalizada del texto vigente de su nodo (umbral SC-003: 95 %). **Una** frase tiene menos de 6 palabras
+  (`q-041`, 5): la regla de «al menos 6 palabras» se aplica a las citas del **modelo**, no al golden set. **Hallazgo sobre el texto**: la ingesta ya lo dejó limpio —de 2.880 pasajes, **0** con saltos de línea, guiones blandos,
+  espacios duros, guion de fin de renglón o espacios dobles—; solo hay comillas dobles tipográficas (19 pasajes), `N.°`/`Nº` (58), una raya y un «…». **Consecuencia**: el normalizador de R3 puede ser **más simple** (comillas, rayas, ordinales,
+  `[...]`/`…`, mayúsculas, espacios); la unión de guiones de fin de renglón y los guiones blandos se mantienen por seguridad pero no son necesarios hoy. **Límite**: estas frases las copié yo del corpus; no prueban la fidelidad de las citas que
+  produzca un modelo (eso lo miden S3 y S7).
+
+## R19. Notas de producción (prioridad: que funcione en local)
+
+Decisión del líder (2026-11-30): **primero local**; lo que no sea adecuado para producción se **anota**, no se construye ahora. El diseño ya evita cerrar puertas; lo conocido:
+
+| Tema | Hoy (local) | Qué pasa en producción | Camino |
+|---|---|---|---|
+| Topes de gasto y de peticiones | En **memoria, por proceso** | Con N procesos o réplicas el tope real es N veces mayor | Límite del lado del proveedor (tope de gasto del proyecto de Google/OpenAI) + `limit_req` en nginx; un almacén compartido sería otra spec (VIII). El puerto de límites ya los aísla |
+| Réplicas | 1 proceso | La app **no guarda estado de consulta** (nada de sesión ni texto), así que escala en horizontal; solo los topes son por proceso | Varias réplicas detrás del proxy |
+| Conexiones a la base | Pool por defecto (5 + 10) | Cada consulta toma conexiones solo para buscar y leer; **no se mantiene una sesión abierta durante la llamada al modelo** (regla de `AskQuestion`) | Pool configurable (`DRTC_DATABASE_POOL_SIZE`) cuando haya carga real |
+| Proveedor caído | Cada consulta espera hasta su tiempo límite y degrada a «solo fuentes» | Con muchos usuarios todos esperarían el tiempo límite | Cortacircuitos (tras K fallos seguidos, degradar de inmediato) y proveedor alterno (Gemini ↔ OpenAI): ambos caben detrás del puerto |
+| `make up` (contenedores) | El perfil `app` de `compose.yaml` **no pasa** las variables de IA al backend | Sin significado ni respuestas en el contenedor | Se corrige en el cierre (S7): `env_file` opcional |
+| nginx | Sin límite de peticiones ni de tamaño de cuerpo | Cualquiera podría saturar `/api/v1/consultations` | `limit_req_zone` por IP y `client_max_body_size 16k` en esa ruta |
+| Cierre ordenado | `uvicorn` sin tiempo de gracia | Un despliegue corta las conexiones SSE abiertas | `--timeout-graceful-shutdown 30` |
+| Secretos | `.env` local | El `.env` no debe viajar al servidor | Variables de entorno o secretos del servidor (`infra/README.md`) |
+| Autenticación | Anónima (ADR-0007) | Cualquiera con acceso a la red podría gastar cuota | Publicar solo detrás de la red/proxy de la DRTC hasta la spec 007 |
+| Datos y proveedor | Gemini gratuito: Google puede leer lo enviado | Para personal real: proyecto de pago o proveedor con retención reducida y revisión con Asesoría Jurídica (Ley 29733) | `DRTC_AI_DATA_POLICY_ACCEPTED` obliga a reconocerlo en producción |
+| Vectores | Búsqueda exacta (≈ 35 MB; milisegundos) | Si el corpus crece por órdenes de magnitud hará falta un índice aproximado, y `vector` de pgvector solo indexa hasta **2.000 dimensiones** (Gemini da 3.072) | Reducir a 1.536 con `output_dimensionality` o usar `halfvec` (ADR-0005, spec futura) |
+| Base de datos | Volumen persistente + `make db-dump` | Respaldos automáticos y restauración probada | `infra/backup/` (R1 de `infra/README.md`) |
+| Observabilidad | Un evento estructurado `consultation` por consulta (sin texto) | Métricas y trazas | Spec 009 |
 
 ## R18. Lo que se descarta o se aplaza
 

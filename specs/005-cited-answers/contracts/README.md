@@ -120,36 +120,29 @@ Misma solicitud. Respuesta `200` con `Content-Type: text/event-stream`, `Cache-C
 `EventSourceResponse`. La respuesta **no se transmite por palabras**: se revela completa y ya validada.
 
 ```text
-event: stage
-data: {"stage":"redacting"}
+data: {"type":"stage","stage":"redacting"}
 
-event: stage
-data: {"stage":"searching"}
+data: {"type":"stage","stage":"searching"}
 
-event: sources
-data: {"sources":[{"id":"E1","citation":"D.S. N.° 017-2009-MTC, art. 70","role":"support", "…":"…"}],"redactions":[{"kind":"dni","count":1}]}
+data: {"type":"sources","sources":[{"id":"E1","citation":"D.S. N.° 017-2009-MTC, art. 70","role":"support","…":"…"}],"redactions":[{"kind":"dni","count":1}]}
 
-event: stage
-data: {"stage":"reading"}
+data: {"type":"stage","stage":"reading"}
 
-event: stage
-data: {"stage":"drafting"}
+data: {"type":"stage","stage":"drafting"}
 
-event: stage
-data: {"stage":"validating"}
+data: {"type":"stage","stage":"validating"}
 
-event: answer
-data: { …el mismo objeto que la respuesta 200 de la sección 1, con "outcome":"answer"… }
+data: {"type":"answer","outcome":"answer", …el resto de la respuesta 200 de la sección 1…}
 ```
 
+- Cada evento es una línea `data:` con un JSON que lleva `type` (`stage` | `sources` | `answer` | `abstention` | `error`): **sin** el campo `event:` de SSE (se comprobó que así los tipos llegan al cliente, R17-1). FastAPI añade `Cache-Control: no-cache` y `X-Accel-Buffering: no` solo.
 - Orden: `stage`(1..n) y `sources` → **exactamente uno** de `answer` | `abstention` | `error` → se cierra el flujo.
 - `sources` llega **antes** de `drafting` y solo trae citas (sin texto del pasaje).
 - Cerrar la conexión **cancela** el trabajo y la llamada al proveedor.
 - Errores `422`/`429` (antes de empezar) se devuelven como respuesta HTTP normal (RFC 9457), no como evento.
 - `error`: `{"code":"internal_error","message":"…"}` (nunca con texto de la pregunta); el resto de las fallas son `abstention` con su causa.
 
-> **Riesgo de contrato (R17-1)**: el OpenAPI de esta ruta puede usar `itemSchema` (OpenAPI 3.2) y el exportador del repo es 3.1. Si `openapi-typescript` 7.13 no genera los tipos de los
-> eventos, se escriben a mano en `frontend/src/app/core/api/consultation-events.ts` y una prueba valida capturas reales contra los modelos del backend.
+> **Contrato verificado (R17-1 ✅)**: `openapi-typescript` 7.13 genera los esquemas de los modelos de los eventos (la respuesta de la operación queda sin tipar, pero `components.schemas` trae `StageEvent`, `SourcesEvent`…); el cliente los toma de `core/api/models.ts` y discrimina por `type`.
 
 ## 3. CLI `drtc-consult`
 

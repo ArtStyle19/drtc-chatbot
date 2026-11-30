@@ -88,6 +88,8 @@ recibida ─► validada(600) ─► ocultar datos personales ─► recuperar (
 
 ## Eventos (transmisión por etapas)
 
+Cada evento es un modelo con un campo discriminador `type` igual al nombre de la primera columna (R17-1).
+
 | Evento | Carga | Cuándo |
 |---|---|---|
 | `stage` | `{stage: redacting\|searching\|reading\|drafting\|validating}` | al empezar cada etapa |

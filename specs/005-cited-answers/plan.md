@@ -181,6 +181,10 @@ Una rama (`005-cited-answers`, apilada sobre la 004), **un commit por etapa**, `
 | **S6** | Frontend: analizador SSE → store → tarjeta de dictamen → estados → Playwright + axe | Revisión visual con capturas en escritorio y móvil |
 | **S7** | Corridas reales, hoja del revisor, calibración de la puerta 1 (cuando existan los vectores), documentación, `make check` + `make e2e` + e2e real, memoria del proyecto | Resumen final: SC-001…SC-011 medidos; SC-012 pendiente de personas |
 
+## Producción (notas, no trabajo de este sprint)
+
+Prioridad del sprint: **que funcione en local**. Lo que no es adecuado para producción (topes por proceso, `make up` sin variables de IA, límites de nginx, cierre ordenado, pool de conexiones, dimensiones de pgvector, autenticación y política de datos) está registrado con su camino en [research R19](research.md); ninguna de esas notas añade tareas, salvo pasar la configuración de IA al contenedor en el cierre (T076).
+
 ## Complexity Tracking
 
 | Adición | Por qué es necesaria | Alternativa más simple descartada |
