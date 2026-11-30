@@ -43,6 +43,7 @@ class GenerationFailure(StrEnum):
     TIMEOUT = "timeout"
     UNREACHABLE = "unreachable"
     PROVIDER_ERROR = "provider_error"
+    PROVIDER_OVERLOADED = "provider_overloaded"
     EMPTY_RESPONSE = "empty_response"
     TRUNCATED = "truncated"
     BLOCKED = "blocked"
@@ -63,6 +64,7 @@ _GENERATION_MESSAGES = {
     GenerationFailure.TIMEOUT: "The answer provider did not answer in time",
     GenerationFailure.UNREACHABLE: "Could not reach the answer provider",
     GenerationFailure.PROVIDER_ERROR: "The answer provider failed",
+    GenerationFailure.PROVIDER_OVERLOADED: "The answer provider is overloaded or failing (server error)",
     GenerationFailure.EMPTY_RESPONSE: "The answer provider returned an empty answer",
     GenerationFailure.TRUNCATED: "The answer provider's answer was cut short",
     GenerationFailure.BLOCKED: "The answer provider blocked the answer",

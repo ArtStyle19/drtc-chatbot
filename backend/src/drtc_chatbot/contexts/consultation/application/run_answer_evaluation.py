@@ -94,6 +94,7 @@ async def run_case(rig: EvaluationRig, actor: Actor, case: EvalCase) -> CaseDeta
     common: dict[str, Any] = {
         "supporting_found": found,
         "supporting_total": len(case.supporting_texts),
+        "failure": metrics.failure if metrics else None,
         "claims_validated": metrics.claims_validated if metrics else 0,
         "claims_dropped": sum(metrics.claims_dropped.values()) if metrics else 0,
         "tokens_in": (metrics.tokens_in or 0) if metrics else 0,

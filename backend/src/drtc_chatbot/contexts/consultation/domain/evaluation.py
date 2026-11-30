@@ -61,6 +61,9 @@ class CaseResult:
     case_id: str
     outcome: str  # one of OUTCOMES
     abstention_reason: str | None = None
+    failure: str | None = (
+        None  # why the provider could not answer (a fixed code), when it could not
+    )
     cited: tuple[CitedProvision, ...] = ()
     claims_validated: int = 0
     claims_dropped: int = 0

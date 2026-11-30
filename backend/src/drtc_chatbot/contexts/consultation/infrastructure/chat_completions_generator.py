@@ -8,7 +8,9 @@
 * One bounded retry, and only for an answer that is empty or invalid: everything else would just spend again.
 """
 
+import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import cast
 
@@ -32,7 +34,17 @@ from drtc_chatbot.contexts.consultation.infrastructure.prompt import (
 )
 from drtc_chatbot.shared_kernel.domain import InvariantViolationError
 
-_RETRYABLE = frozenset({GenerationFailure.EMPTY_RESPONSE, GenerationFailure.INVALID_SCHEMA})
+# An empty or invalid answer is often not repeated, and a 5xx (a busy provider) was not processed nor billed:
+# those two are worth ONE more try. Everything else (401, 429, a refusal, a cut answer) would spend again.
+_RETRYABLE = frozenset(
+    {
+        GenerationFailure.EMPTY_RESPONSE,
+        GenerationFailure.INVALID_SCHEMA,
+        GenerationFailure.PROVIDER_OVERLOADED,
+    }
+)
+_RETRY_PAUSE_SECONDS = 3.0
+_SERVER_ERROR = 500
 _QUOTA_CODES = frozenset({"insufficient_quota", "RESOURCE_EXHAUSTED"})
 
 
@@ -80,6 +92,7 @@ class ChatCompletionsAnswerGenerator:
         timeout_seconds: float,
         client: AsyncOpenAI | None = None,
         base_url: str | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         quirks = QUIRKS[provider]
         self._provider = provider
@@ -87,6 +100,7 @@ class ChatCompletionsAnswerGenerator:
         self._model = model
         self._effort = reasoning_effort
         self._max_tokens = max_output_tokens
+        self._sleep = sleep
         self._client = client or AsyncOpenAI(
             api_key=api_key.get_secret_value(),
             base_url=base_url or quirks.base_url,
@@ -108,14 +122,21 @@ class ChatCompletionsAnswerGenerator:
 
     async def generate(self, request: GenerationRequest) -> Generation:
         started = time.perf_counter()
+        first: GenerationUnavailableError | None = None
+        generation: Generation | None = None
         try:
             generation = await self._once(request)
         except GenerationUnavailableError as error:
-            if error.failure not in _RETRYABLE:
-                raise
-            generation = await self._once(
-                request
-            )  # the one retry: an invalid answer is often not repeated
+            first = error
+        if (
+            first is not None
+        ):  # decided OUTSIDE the except block, so the second error has no context
+            if first.failure not in _RETRYABLE:
+                raise first
+            if first.failure is GenerationFailure.PROVIDER_OVERLOADED:
+                await self._sleep(_RETRY_PAUSE_SECONDS)  # a busy provider needs a moment
+            generation = await self._once(request)  # the one retry
+        assert generation is not None  # noqa: S101 - one of the two attempts produced it
         latency = round((time.perf_counter() - started) * 1000, 1)
         return Generation(
             draft=generation.draft,
@@ -212,4 +233,6 @@ def _unavailable(error: Exception) -> GenerationUnavailableError:
         return GenerationUnavailableError(GenerationFailure.TIMEOUT)
     if isinstance(error, openai.APIConnectionError):
         return GenerationUnavailableError(GenerationFailure.UNREACHABLE)
+    if isinstance(error, openai.APIStatusError) and error.status_code >= _SERVER_ERROR:
+        return GenerationUnavailableError(GenerationFailure.PROVIDER_OVERLOADED)
     return GenerationUnavailableError(GenerationFailure.PROVIDER_ERROR)

@@ -63,6 +63,19 @@ def completion(
     return body
 
 
+class Pauses:
+    """Stands in for asyncio.sleep: the tests never wait, they only note how long the code asked to."""
+
+    def __init__(self) -> None:
+        self.seconds: list[float] = []
+
+    async def append_pause(self, seconds: float) -> None:
+        self.seconds.append(seconds)
+
+
+PAUSES = Pauses()
+
+
 class Provider:
     """A scripted provider: records the requests and answers with the next scripted response."""
 
@@ -95,6 +108,7 @@ def generator(provider_name: str, provider: Provider) -> ChatCompletionsAnswerGe
         max_output_tokens=16_000,
         timeout_seconds=5,
         client=client,
+        sleep=PAUSES.append_pause,
     )
 
 
@@ -185,7 +199,8 @@ FAILURES = [
     ("404", error_response(404), GenerationFailure.MODEL_UNKNOWN),
     ("429", error_response(429, code="rate_limit_exceeded"), GenerationFailure.RATE_LIMITED),
     ("429-quota", error_response(429, code="insufficient_quota"), GenerationFailure.QUOTA_EXHAUSTED),
-    ("500", error_response(500), GenerationFailure.PROVIDER_ERROR),
+    ("500", error_response(500), GenerationFailure.PROVIDER_OVERLOADED),
+    ("503", error_response(503), GenerationFailure.PROVIDER_OVERLOADED),
     ("400", error_response(400), GenerationFailure.PROVIDER_ERROR),
     ("timeout", lambda r: (_ for _ in ()).throw(httpx.ReadTimeout(f"{CANARY} {KEY}", request=r)), GenerationFailure.TIMEOUT),
     ("connect", lambda r: (_ for _ in ()).throw(httpx.ConnectError(f"{CANARY} {KEY}", request=r)), GenerationFailure.UNREACHABLE),
@@ -242,7 +257,7 @@ async def test_an_invalid_answer_twice_is_a_failure_and_never_a_third_call() -> 
 
 
 @pytest.mark.spec("005-FR-032")
-@pytest.mark.parametrize("label", ["401", "429", "500", "timeout", "length", "refusal"])
+@pytest.mark.parametrize("label", ["401", "429", "400", "timeout", "length", "refusal"])
 async def test_only_an_empty_or_invalid_answer_is_retried_everything_else_would_just_spend_again(
     label: str,
 ) -> None:
@@ -267,3 +282,27 @@ def test_each_provider_has_its_data_notice_and_is_external() -> None:
     assert "Google puede usar y revisar" in (gemini.data_notice or "")
     assert "30 días" in (generator("openai", Provider(completion())).data_notice or "")
     assert openai  # the SDK is the only dependency that knows the wire format
+
+
+@pytest.mark.spec("005-FR-024")
+async def test_a_busy_provider_gets_one_more_try_after_a_pause_and_nothing_is_billed_for_the_first() -> (
+    None
+):
+    PAUSES.seconds.clear()
+    provider = Provider(error_response(503), completion())
+
+    generation = await generator("gemini", provider).generate(request())
+
+    assert provider.hits == 2 and generation.draft.outcome is Outcome.ANSWER
+    assert PAUSES.seconds == [3.0]
+
+
+@pytest.mark.spec("005-FR-024")
+async def test_a_provider_that_stays_busy_fails_after_the_second_try_and_never_a_third() -> None:
+    PAUSES.seconds.clear()
+    provider = Provider(error_response(503))
+
+    with pytest.raises(GenerationUnavailableError) as raised:
+        await generator("gemini", provider).generate(request())
+
+    assert raised.value.failure is GenerationFailure.PROVIDER_OVERLOADED and provider.hits == 2

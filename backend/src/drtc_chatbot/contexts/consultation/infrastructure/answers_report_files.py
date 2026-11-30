@@ -139,7 +139,8 @@ class AnswersReportFiles:
         case, result = detail.case, detail.result
         lines = [
             f"### {case.id} · {result.outcome}"
-            + (f" ({result.abstention_reason})" if result.abstention_reason else ""),
+            + (f" ({result.abstention_reason})" if result.abstention_reason else "")
+            + (f" · falla del proveedor: {result.failure}" if result.failure else ""),
             "",
             f"**Pregunta** ({case.review_status}): {case.question}",
             "",

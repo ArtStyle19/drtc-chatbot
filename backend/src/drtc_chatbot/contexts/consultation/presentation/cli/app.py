@@ -329,8 +329,11 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
                 return True
 
             try:
+                label = (
+                    f"{info.provider}/{info.model}" if generator == "real" and info else generator
+                )
                 result = await module.evaluation(generator, retrieval, cache).execute(
-                    ACTOR, dataset, generator=generator, retrieval=retrieval,
+                    ACTOR, dataset, generator=label, retrieval=retrieval,
                     real_model=generator == "real", limit=limit, confirm=confirm,
                 )  # fmt: skip
             except ConfirmationDeclinedError:
