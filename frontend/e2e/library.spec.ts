@@ -61,10 +61,13 @@ test.describe('Biblioteca normativa (spec 001)', () => {
   });
 });
 
-test('Consultas shows what is coming next', async ({ page }) => {
+test('Consultas offers the question box', async ({ page }) => {
   await page.goto('/consultas');
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Consultas citadas' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Pregunte sobre la normativa de transporte' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Su pregunta')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Consultas' })).toHaveAttribute(
     'aria-current',
     'page',

@@ -11,7 +11,15 @@ export interface ProblemDetails {
 }
 
 /** Codes whose `detail` is already a Spanish sentence meant for people (see backend errors.py). */
-const USER_FACING_CODES = new Set(['validation_error', 'internal_error', 'integrity_violation']);
+const USER_FACING_CODES = new Set([
+  'validation_error',
+  'internal_error',
+  'integrity_violation',
+  'question_invalid',
+  'consultation_busy',
+  'rate_limited',
+  'daily_cap_reached',
+]);
 
 export interface MessageOptions {
   /** What a 404 means in the current screen, e.g. "No encontramos esa disposición.". */

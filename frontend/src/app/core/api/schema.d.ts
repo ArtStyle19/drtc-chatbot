@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/consultations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preguntar y recibir una respuesta con citas validadas
+         * @description Una pregunta, una respuesta redactada a partir de las tres normas cargadas, con cada afirmación respaldada por una cita que el servidor comprobó contra el texto; o una **abstención** con su causa. Una abstención **no es un error**: responde 200. Los datos personales estructurados (DNI, RUC, teléfonos, correos, placas) se ocultan antes de buscar y antes de enviar nada a un proveedor; los nombres no se pueden ocultar. El texto de la pregunta y de la respuesta no se guarda ni se registra. **Herramienta orientativa: no es opinión legal oficial.**
+         */
+        post: operations["consult_api_v1_consultations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instruments": {
         parameters: {
             query?: never;
@@ -199,6 +219,35 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AbstentionOut */
+        AbstentionOut: {
+            /** Message */
+            message: string;
+            /** Missing Information */
+            missing_information: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "out_of_scope" | "insufficient_evidence" | "unsupported_claims" | "search_degraded" | "provider_failed";
+        };
+        /** AnswerOut */
+        AnswerOut: {
+            /** Disclaimer */
+            disclaimer: string;
+            evidence_state: components["schemas"]["EvidenceStateOut"];
+            /**
+             * Omitted Claims
+             * @description Afirmaciones que no se pudieron respaldar y se omitieron.
+             */
+            omitted_claims: number;
+            sections: components["schemas"]["SectionsOut"];
+            /**
+             * Validity Statement
+             * @description Frase de vigencia redactada por el servidor.
+             */
+            validity_statement: string;
+        };
         /**
          * ApprovalMode
          * @enum {string}
@@ -237,6 +286,56 @@ export interface components {
              * @description Cita breve, p. ej. 'Ley N.° 27181, art. 2, lit. e)'.
              */
             short: string;
+        };
+        /** ClaimCitationOut */
+        ClaimCitationOut: {
+            /**
+             * Quote
+             * @description Frase literal ya validada contra el pasaje.
+             */
+            quote: string | null;
+            /** Source Id */
+            source_id: string;
+        };
+        /** ClaimOut */
+        ClaimOut: {
+            /** Citations */
+            citations: components["schemas"]["ClaimCitationOut"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rule" | "interpretation" | "recommendation";
+            /** Text */
+            text: string;
+        };
+        /** ConsultationIn */
+        ConsultationIn: {
+            /**
+             * Question
+             * @description La pregunta, de 1 a 600 caracteres. Viaja en el cuerpo, nunca en la dirección.
+             */
+            question: string;
+        };
+        /**
+         * ConsultationOut
+         * @description Final result of a consultation: a validated answer or an abstention (never an error).
+         */
+        ConsultationOut: {
+            abstention: components["schemas"]["AbstentionOut"] | null;
+            answer: components["schemas"]["AnswerOut"] | null;
+            generator: components["schemas"]["GeneratorOut"];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "answer" | "abstention";
+            /** Redactions */
+            redactions: components["schemas"]["RedactionOut"][];
+            /** Request Id */
+            request_id: string | null;
+            /** Sources */
+            sources: components["schemas"]["SourceOut"][];
         };
         /**
          * EditionContextOut
@@ -333,6 +432,27 @@ export interface components {
          * @enum {string}
          */
         EventKind: "substituted" | "incorporated" | "modified" | "repealed";
+        /** EvidenceStateOut */
+        EvidenceStateOut: {
+            /** Cited */
+            cited: number;
+            /** Unverified */
+            unverified: number;
+            /** Verified Current */
+            verified_current: number;
+        };
+        /** GeneratorOut */
+        GeneratorOut: {
+            /**
+             * Demo
+             * @description Verdadero solo para el generador de demostración (sin IA).
+             */
+            demo: boolean;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -700,6 +820,16 @@ export interface components {
              */
             unit_path: string;
         };
+        /** RedactionOut */
+        RedactionOut: {
+            /** Count */
+            count: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dni" | "ruc" | "phone" | "email" | "plate";
+        };
         /** ReviewWarningOut */
         ReviewWarningOut: {
             /** Code */
@@ -843,6 +973,17 @@ export interface components {
              */
             via: ("reference" | "lexical" | "vector")[];
         };
+        /** SectionsOut */
+        SectionsOut: {
+            /** Analysis */
+            analysis: components["schemas"]["ClaimOut"][];
+            /** Conclusion */
+            conclusion: components["schemas"]["ClaimOut"][];
+            /** Exceptions And Limits */
+            exceptions_and_limits: components["schemas"]["ClaimOut"][];
+            /** Legal Basis */
+            legal_basis: components["schemas"]["ClaimOut"][];
+        };
         /** SegmentOut */
         SegmentOut: {
             /**
@@ -852,6 +993,50 @@ export interface components {
             match: boolean;
             /** Text */
             text: string;
+        };
+        /** SourceOut */
+        SourceOut: {
+            /**
+             * Citation
+             * @description Cita redactada por el servidor.
+             */
+            citation: string;
+            /** Edition Label */
+            edition_label: string;
+            /**
+             * Id
+             * @description E1, E2…: identificador de esta consulta; la persona ve la cita.
+             */
+            id: string;
+            /** Instrument Id */
+            instrument_id: string;
+            /** Instrument Short Name */
+            instrument_short_name: string;
+            /** May Be Presented As Current */
+            may_be_presented_as_current: boolean;
+            /** Page End */
+            page_end: number;
+            /** Page Start */
+            page_start: number;
+            /** Path */
+            path: string;
+            /** Review Warnings */
+            review_warnings: string[];
+            /**
+             * Role
+             * @description support respalda la respuesta; related solo se halló.
+             * @enum {string}
+             */
+            role: "support" | "related";
+            /** Unit Path */
+            unit_path: string;
+            /**
+             * Verification Status
+             * @enum {string}
+             */
+            verification_status: "verified_current" | "unverified" | "pending_review" | "superseded" | "repealed" | "unknown";
+            /** Version Id */
+            version_id: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -884,6 +1069,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    consult_api_v1_consultations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsultationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultationOut"];
+                };
+            };
+            /** @description La pregunta está vacía o supera los 600 caracteres (`question_invalid`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Demasiadas consultas: `consultation_busy`, `rate_limited` (con `Retry-After`) o `daily_cap_reached`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_instruments_api_v1_instruments_get: {
         parameters: {
             query?: never;

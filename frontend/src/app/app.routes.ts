@@ -22,7 +22,8 @@ export const routes: Routes = [
   {
     path: 'consultas',
     title: 'Consultas · DRTC Puno',
-    loadComponent: () => import('./features/chat/feature/chat-page').then((m) => m.ChatPage),
+    loadComponent: () =>
+      import('./features/consultation/feature/consultation-page').then((m) => m.ConsultationPage),
   },
   {
     path: '**',

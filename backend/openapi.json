@@ -1,6 +1,76 @@
 {
   "components": {
     "schemas": {
+      "AbstentionOut": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "missing_information": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Information"
+          },
+          "reason": {
+            "enum": [
+              "out_of_scope",
+              "insufficient_evidence",
+              "unsupported_claims",
+              "search_degraded",
+              "provider_failed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "message",
+          "missing_information"
+        ],
+        "title": "AbstentionOut",
+        "type": "object"
+      },
+      "AnswerOut": {
+        "properties": {
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "evidence_state": {
+            "$ref": "#/components/schemas/EvidenceStateOut"
+          },
+          "omitted_claims": {
+            "description": "Afirmaciones que no se pudieron respaldar y se omitieron.",
+            "title": "Omitted Claims",
+            "type": "integer"
+          },
+          "sections": {
+            "$ref": "#/components/schemas/SectionsOut"
+          },
+          "validity_statement": {
+            "description": "Frase de vigencia redactada por el servidor.",
+            "title": "Validity Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sections",
+          "omitted_claims",
+          "validity_statement",
+          "evidence_state",
+          "disclaimer"
+        ],
+        "title": "AnswerOut",
+        "type": "object"
+      },
       "ApprovalMode": {
         "enum": [
           "human",
@@ -69,6 +139,150 @@
           "formal"
         ],
         "title": "CitationOut",
+        "type": "object"
+      },
+      "ClaimCitationOut": {
+        "properties": {
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Frase literal ya validada contra el pasaje.",
+            "title": "Quote"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "quote"
+        ],
+        "title": "ClaimCitationOut",
+        "type": "object"
+      },
+      "ClaimOut": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimCitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "rule",
+              "interpretation",
+              "recommendation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "kind",
+          "citations"
+        ],
+        "title": "ClaimOut",
+        "type": "object"
+      },
+      "ConsultationIn": {
+        "properties": {
+          "question": {
+            "description": "La pregunta, de 1 a 600 caracteres. Viaja en el cuerpo, nunca en la dirección.",
+            "maxLength": 20000,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "ConsultationIn",
+        "type": "object"
+      },
+      "ConsultationOut": {
+        "description": "Final result of a consultation: a validated answer or an abstention (never an error).",
+        "properties": {
+          "abstention": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbstentionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generator": {
+            "$ref": "#/components/schemas/GeneratorOut"
+          },
+          "outcome": {
+            "enum": [
+              "answer",
+              "abstention"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "redactions": {
+            "items": {
+              "$ref": "#/components/schemas/RedactionOut"
+            },
+            "title": "Redactions",
+            "type": "array"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "request_id",
+          "redactions",
+          "sources",
+          "answer",
+          "abstention",
+          "generator"
+        ],
+        "title": "ConsultationOut",
         "type": "object"
       },
       "EditionContextOut": {
@@ -275,6 +489,53 @@
         ],
         "title": "EventKind",
         "type": "string"
+      },
+      "EvidenceStateOut": {
+        "properties": {
+          "cited": {
+            "title": "Cited",
+            "type": "integer"
+          },
+          "unverified": {
+            "title": "Unverified",
+            "type": "integer"
+          },
+          "verified_current": {
+            "title": "Verified Current",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cited",
+          "verified_current",
+          "unverified"
+        ],
+        "title": "EvidenceStateOut",
+        "type": "object"
+      },
+      "GeneratorOut": {
+        "properties": {
+          "demo": {
+            "description": "Verdadero solo para el generador de demostración (sin IA).",
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "demo"
+        ],
+        "title": "GeneratorOut",
+        "type": "object"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1234,6 +1495,31 @@
         "title": "ReadingUnitOut",
         "type": "object"
       },
+      "RedactionOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "dni",
+              "ruc",
+              "phone",
+              "email",
+              "plate"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count"
+        ],
+        "title": "RedactionOut",
+        "type": "object"
+      },
       "ReviewWarningOut": {
         "properties": {
           "code": {
@@ -1555,6 +1841,46 @@
         "title": "SearchResultOut",
         "type": "object"
       },
+      "SectionsOut": {
+        "properties": {
+          "analysis": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Analysis",
+            "type": "array"
+          },
+          "conclusion": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Conclusion",
+            "type": "array"
+          },
+          "exceptions_and_limits": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Exceptions And Limits",
+            "type": "array"
+          },
+          "legal_basis": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Legal Basis",
+            "type": "array"
+          }
+        },
+        "required": [
+          "conclusion",
+          "legal_basis",
+          "analysis",
+          "exceptions_and_limits"
+        ],
+        "title": "SectionsOut",
+        "type": "object"
+      },
       "SegmentOut": {
         "properties": {
           "match": {
@@ -1572,6 +1898,102 @@
           "match"
         ],
         "title": "SegmentOut",
+        "type": "object"
+      },
+      "SourceOut": {
+        "properties": {
+          "citation": {
+            "description": "Cita redactada por el servidor.",
+            "title": "Citation",
+            "type": "string"
+          },
+          "edition_label": {
+            "title": "Edition Label",
+            "type": "string"
+          },
+          "id": {
+            "description": "E1, E2…: identificador de esta consulta; la persona ve la cita.",
+            "title": "Id",
+            "type": "string"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "instrument_short_name": {
+            "title": "Instrument Short Name",
+            "type": "string"
+          },
+          "may_be_presented_as_current": {
+            "title": "May Be Presented As Current",
+            "type": "boolean"
+          },
+          "page_end": {
+            "title": "Page End",
+            "type": "integer"
+          },
+          "page_start": {
+            "title": "Page Start",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "review_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Warnings",
+            "type": "array"
+          },
+          "role": {
+            "description": "support respalda la respuesta; related solo se halló.",
+            "enum": [
+              "support",
+              "related"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "unit_path": {
+            "title": "Unit Path",
+            "type": "string"
+          },
+          "verification_status": {
+            "enum": [
+              "verified_current",
+              "unverified",
+              "pending_review",
+              "superseded",
+              "repealed",
+              "unknown"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "citation",
+          "instrument_id",
+          "instrument_short_name",
+          "version_id",
+          "edition_label",
+          "verification_status",
+          "may_be_presented_as_current",
+          "path",
+          "unit_path",
+          "page_start",
+          "page_end",
+          "review_warnings",
+          "role"
+        ],
+        "title": "SourceOut",
         "type": "object"
       },
       "ValidationError": {
@@ -1636,6 +2058,44 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/consultations": {
+      "post": {
+        "description": "Una pregunta, una respuesta redactada a partir de las tres normas cargadas, con cada afirmación respaldada por una cita que el servidor comprobó contra el texto; o una **abstención** con su causa. Una abstención **no es un error**: responde 200. Los datos personales estructurados (DNI, RUC, teléfonos, correos, placas) se ocultan antes de buscar y antes de enviar nada a un proveedor; los nombres no se pueden ocultar. El texto de la pregunta y de la respuesta no se guarda ni se registra. **Herramienta orientativa: no es opinión legal oficial.**",
+        "operationId": "consult_api_v1_consultations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "La pregunta está vacía o supera los 600 caracteres (`question_invalid`)."
+          },
+          "429": {
+            "description": "Demasiadas consultas: `consultation_busy`, `rate_limited` (con `Retry-After`) o `daily_cap_reached`."
+          }
+        },
+        "summary": "Preguntar y recibir una respuesta con citas validadas",
+        "tags": [
+          "Consultas con respuesta"
+        ]
+      }
+    },
     "/api/v1/instruments": {
       "get": {
         "description": "Devuelve las normas disponibles con el estado de verificación de su edición de referencia. Un texto no verificado nunca se marca como vigente.",

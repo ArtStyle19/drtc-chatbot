@@ -1,0 +1,139 @@
+<section class="mx-auto max-w-3xl px-6 py-6 sm:py-10" aria-labelledby="consultas-titulo">
+  <header>
+    <p class="font-mono text-xs uppercase tracking-widest text-text-tertiary">Consultas citadas</p>
+    <h1 id="consultas-titulo" class="mt-2 font-serif text-2xl text-ink-900 sm:text-3xl">
+      Pregunte sobre la normativa de transporte
+    </h1>
+    <p class="mt-2 text-text-secondary">
+      La respuesta se redacta solo con las tres normas cargadas y cada afirmación muestra las
+      palabras de la norma que la respaldan.
+      <strong class="font-semibold">Herramienta orientativa: no es opinión legal oficial.</strong>
+    </p>
+  </header>
+
+  <form class="mt-6 grid gap-2" (submit)="submit($event)">
+    <label for="pregunta" class="block text-sm font-semibold text-ink-900">Su pregunta</label>
+    <textarea
+      id="pregunta"
+      name="question"
+      rows="4"
+      spellcheck="true"
+      class="w-full rounded-[10px] border border-rule-strong bg-folio p-3 text-text"
+      aria-describedby="pregunta-privacidad pregunta-contador"
+      [attr.maxlength]="maxLength"
+      [value]="question()"
+      (input)="onInput($event)"
+    ></textarea>
+    <p id="pregunta-privacidad" class="text-sm text-text-tertiary">
+      El texto se envía a un servicio externo para redactar la respuesta. Se ocultan DNI, RUC,
+      teléfonos, correos y placas, pero <strong>no los nombres</strong>: no los escriba. La pregunta
+      y la respuesta no se guardan.
+    </p>
+    <div class="flex items-center justify-between gap-4">
+      <span id="pregunta-contador" class="text-sm text-text-tertiary">
+        {{ remaining() }} caracteres restantes
+      </span>
+      <button
+        type="submit"
+        class="rounded-[10px] bg-ink-900 px-4 py-2 font-semibold text-white disabled:opacity-60"
+        [disabled]="store.isLoading() || !question().trim()"
+      >
+        Preguntar
+      </button>
+    </div>
+  </form>
+
+  <div class="mt-8" aria-live="polite">
+    @if (store.isLoading()) {
+      <p role="status">Buscando en las normas y redactando la respuesta…</p>
+    }
+
+    @if (store.status() === 'error') {
+      <div role="alert" class="rounded-[10px] border border-rule-strong p-4">
+        <p>{{ store.error() }}</p>
+        <button type="button" class="mt-2 font-semibold underline" (click)="store.ask(question())">
+          Reintentar
+        </button>
+      </div>
+    }
+
+    @if (store.result(); as result) {
+      @if (hidden()) {
+        <p class="mb-4 text-sm text-text-secondary">
+          Se ocultaron datos personales: {{ hidden() }}.
+        </p>
+      }
+
+      @if (result.generator.demo) {
+        <p class="mb-4 rounded-[10px] border border-rule-strong p-3 text-sm" role="note">
+          <strong>Modo demostración:</strong> esta respuesta se arma copiando frases de las normas,
+          sin inteligencia artificial.
+        </p>
+      }
+
+      @if (store.answer(); as answer) {
+        <article aria-labelledby="dictamen-titulo">
+          <h2 id="dictamen-titulo" class="font-serif text-xl text-ink-900">Respuesta</h2>
+          @for (section of sections; track section.key) {
+            @if (claims(section.key).length > 0) {
+              <h3 class="mt-5 font-semibold text-ink-900">{{ section.title }}</h3>
+              <ul class="mt-2 grid gap-3">
+                @for (claim of claims(section.key); track $index) {
+                  <li>
+                    <p>{{ claim.text }}</p>
+                    @for (cite of claim.citations; track $index) {
+                      <p class="mt-1 text-sm text-text-secondary">
+                        @if (cite.quote) {
+                          <q>{{ cite.quote }}</q> ·
+                        }
+                        {{ citation(cite.source_id) }}
+                      </p>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          }
+          @if (answer.omitted_claims > 0) {
+            <p class="mt-4 text-sm" role="note">
+              Se omitieron {{ answer.omitted_claims }} afirmaciones que no se pudieron respaldar.
+            </p>
+          }
+          <p class="mt-5 text-sm text-text-secondary">{{ answer.validity_statement }}</p>
+          <p class="mt-1 text-sm text-text-secondary">
+            {{ answer.evidence_state.cited }} disposiciones citadas ·
+            {{ answer.evidence_state.verified_current }} verificadas como vigentes
+          </p>
+          <p class="mt-1 text-sm text-text-tertiary">{{ answer.disclaimer }}</p>
+        </article>
+      }
+
+      @if (store.abstention(); as abstention) {
+        <article aria-labelledby="abstencion-titulo">
+          <h2 id="abstencion-titulo" class="font-serif text-xl text-ink-900">
+            {{ abstentionTitle() }}
+          </h2>
+          <p class="mt-2">{{ abstention.message }}</p>
+          @if (abstention.missing_information) {
+            <p class="mt-2 text-text-secondary">Falta: {{ abstention.missing_information }}</p>
+          }
+          @if (store.sources().length > 0) {
+            <h3 class="mt-4 font-semibold text-ink-900">
+              Disposiciones halladas (no respaldan una respuesta)
+            </h3>
+            <ul class="mt-2 list-disc pl-5">
+              @for (source of store.sources(); track source.id) {
+                <li>{{ source.citation }}</li>
+              }
+            </ul>
+          }
+          <p class="mt-4">
+            <a routerLink="/buscar" class="font-semibold text-ink-600 underline"
+              >Buscar en el texto</a
+            >
+          </p>
+        </article>
+      }
+    }
+  </div>
+</section>

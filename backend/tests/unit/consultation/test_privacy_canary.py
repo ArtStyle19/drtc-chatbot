@@ -66,6 +66,7 @@ BRANCHES = {
 @pytest.mark.spec("005-FR-028")
 @pytest.mark.parametrize("branch", BRANCHES)
 async def test_the_question_is_in_no_log_no_metric_no_event_no_repr(branch: str) -> None:
+    structlog.reset_defaults()  # other tests (create_app) configure a level that would hide the lines
     retriever, generator = BRANCHES[branch]()
     sink = _Sink()
 

@@ -16,7 +16,13 @@ def configure_logging(level: str, *, json: bool) -> None:
     if json:
         processors += [structlog.processors.format_exc_info, structlog.processors.JSONRenderer()]
     else:
-        processors.append(structlog.dev.ConsoleRenderer())
+        # No local variables in a traceback: a failing route may hold what a person asked, and a
+        # question must never reach a log (constitution VI). structlog shows locals by default.
+        processors.append(
+            structlog.dev.ConsoleRenderer(
+                exception_formatter=structlog.dev.RichTracebackFormatter(show_locals=False)
+            )
+        )
     structlog.configure(
         processors=processors,
         wrapper_class=structlog.make_filtering_bound_logger(log_level),

@@ -4,6 +4,7 @@ Dependencies are wired by hand on purpose (ADR-0002): it keeps the wiring explic
 to read. Revisit a DI library (e.g. dishka) only when this file becomes hard to maintain.
 """
 
+import time
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -12,6 +13,16 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from drtc_chatbot.bootstrap.settings import Settings
+from drtc_chatbot.contexts.consultation.application.ask_question import AskQuestion, AskSettings
+from drtc_chatbot.contexts.consultation.application.evidence_pack import EvidencePackBuilder
+from drtc_chatbot.contexts.consultation.application.limits import ConsultationLimits, LimitSettings
+from drtc_chatbot.contexts.consultation.application.ports import AnswerGenerator
+from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy
+from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
+    ExtractiveAnswerGenerator,
+)
+from drtc_chatbot.contexts.consultation.infrastructure.retrieval_evidence import RetrievalEvidence
+from drtc_chatbot.contexts.consultation.infrastructure.structlog_metrics import StructlogMetricsSink
 from drtc_chatbot.contexts.identity.infrastructure.anonymous_identity_provider import (
     AnonymousIdentityProvider,
 )
@@ -130,6 +141,13 @@ class IngestionModule:
 
 
 @dataclass(frozen=True, slots=True)
+class ConsultationModule:
+    """Use cases of the consultation context, as seen by its HTTP router and its CLI."""
+
+    ask_question: AskQuestion
+
+
+@dataclass(frozen=True, slots=True)
 class Container:
     settings: Settings
     engine: AsyncEngine
@@ -139,6 +157,7 @@ class Container:
     ingestion: IngestionModule
     retrieval: RetrievalModule
     retrieval_cli: RetrievalCliModule
+    consultation: ConsultationModule
 
     async def aclose(self) -> None:
         await self.engine.dispose()
@@ -161,6 +180,20 @@ def build_embedding_provider(settings: Settings) -> EmbeddingProvider | None:
         )
     if settings.embedding_provider == "fake":
         return FakeEmbeddingProvider()
+    return None
+
+
+def build_answer_generator(settings: Settings) -> AnswerGenerator | None:
+    """The author of the answers the settings ask for (None: answer with the sources only)."""
+    if settings.answer_provider == "fake":
+        return ExtractiveAnswerGenerator()
+    if settings.answer_provider in {"openai", "gemini"}:
+        # The real providers arrive in stage S4 of spec 005; refusing to start beats silently
+        # not answering.
+        raise RuntimeError(
+            f"DRTC_ANSWER_PROVIDER={settings.answer_provider} is not available yet "
+            "(spec 005, stage S4)"
+        )
     return None
 
 
@@ -209,6 +242,31 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
         arm_top_n=settings.search_arm_top_n,
         vector_timeout_seconds=settings.search_vector_timeout_seconds,
     )
+    ask_question = AskQuestion(
+        retriever=RetrievalEvidence(search, GetReadingUnit(reading)),
+        generator=build_answer_generator(settings),
+        limits=ConsultationLimits(
+            LimitSettings(
+                max_concurrent=settings.answer_max_concurrent,
+                session_per_minute=settings.answer_session_rate_per_minute,
+                global_per_minute=settings.answer_global_rate_per_minute,
+                max_cost_per_query_usd=settings.answer_max_cost_per_query_usd,
+                daily_cost_cap_usd=settings.answer_daily_cost_cap_usd,
+            ),
+            monotonic=time.monotonic,
+        ),
+        policy=AbstentionPolicy(
+            min_similarity_by_model=settings.abstention_min_similarity_by_model,
+            enforce=settings.abstention_enforce,
+        ),
+        pack_builder=EvidencePackBuilder(max_chars=settings.answer_evidence_max_chars),
+        metrics=StructlogMetricsSink(),
+        settings=AskSettings(
+            max_output_tokens=settings.answer_max_output_tokens,
+            answer_timeout_seconds=settings.answer_timeout_seconds,
+            total_timeout_seconds=settings.consultation_total_timeout_seconds,
+        ),
+    )
     return Container(
         settings=settings,
         engine=engine,
@@ -231,6 +289,7 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             jobs=jobs,
         ),
         retrieval=RetrievalModule(lookup_reference=lookup, search_passages=search),
+        consultation=ConsultationModule(ask_question=ask_question),
         retrieval_cli=RetrievalCliModule(
             run_evaluation=RunEvaluation(directory),
             build_index=BuildIndex(passage_source, passage_index),
