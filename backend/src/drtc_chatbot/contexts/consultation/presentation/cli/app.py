@@ -76,6 +76,13 @@ class AttackResult(Protocol):
     def detail(self) -> str: ...
 
 
+class AskSession(Protocol):
+    @property
+    def ask(self) -> AskQuestion: ...
+    @property
+    def info(self) -> GeneratorInfo | None: ...
+
+
 class ConsultationCliModule(Protocol):
     @property
     def datasets(self) -> GoldenCaseSource: ...
@@ -83,12 +90,12 @@ class ConsultationCliModule(Protocol):
     def store(self) -> AnswersEvaluationStore: ...
     @property
     def clock(self) -> Clock: ...
-    def evaluation(self, generator: str, retrieval: str, /) -> RunAnswerEvaluation: ...
+    def evaluation(self, generator: str, retrieval: str, cache: bool, /) -> RunAnswerEvaluation: ...
     def describe(self, generator: str, /) -> GeneratorInfo | None: ...
     def attack_gate(
         self, retrieval: str, actor: Actor, case: EvalCase, /
     ) -> Awaitable[Sequence[AttackResult]]: ...
-    def ask(self, provider: str, /) -> AskQuestion | None: ...
+    def ask(self, provider: str, /) -> AskSession | None: ...
 
 
 ModuleFactory = Callable[[], AbstractAsyncContextManager[ConsultationCliModule]]
@@ -229,13 +236,17 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
         """Hace una pregunta y muestra la respuesta validada o la abstención."""
 
         async def action(module: ConsultationCliModule) -> int:
-            ask = module.ask(provider)
-            if ask is None:
-                typer.secho("Error: no hay generador configurado.", fg=typer.colors.RED, err=True)
+            session = module.ask(provider)
+            if session is None:
+                typer.secho(
+                    "Error: no hay generador configurado para ese proveedor.",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
                 return 1
-            info = module.describe("real") if provider != "fake" else None
-            if info is not None:
-                _announce(info, 1, yes=yes)
+            if session.info is not None:
+                _announce(session.info, 1, yes=yes)
+            ask = session.ask
             terminal = None
             try:
                 async for event in ask.execute(ACTOR, question):
@@ -264,6 +275,10 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
         ] = "oracle",
         retrieval: Annotated[str, typer.Option(help="lexical (sin red) o hybrid.")] = "lexical",
         limit: Annotated[int | None, typer.Option(help="Solo las primeras N preguntas.")] = None,
+        cache: Annotated[
+            bool,
+            typer.Option("--cache", help="Reutiliza respuestas ya obtenidas (solo evaluación)."),
+        ] = False,
         report: Annotated[
             bool, typer.Option("--report", help="Escribe el informe y la hoja del revisor.")
         ] = False,
@@ -314,7 +329,7 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
                 return True
 
             try:
-                result = await module.evaluation(generator, retrieval).execute(
+                result = await module.evaluation(generator, retrieval, cache).execute(
                     ACTOR, dataset, generator=generator, retrieval=retrieval,
                     real_model=generator == "real", limit=limit, confirm=confirm,
                 )  # fmt: skip

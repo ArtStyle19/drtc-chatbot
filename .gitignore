@@ -39,3 +39,6 @@ corpus/derived/
 
 # Local database copies (make db-dump): may be large and are never committed
 backups/
+
+# Answers of the AI provider kept only to resume evaluation runs (spec 005); never committed
+evaluation/.cache/

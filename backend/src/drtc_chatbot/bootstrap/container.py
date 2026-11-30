@@ -39,6 +39,10 @@ from drtc_chatbot.contexts.consultation.infrastructure.attack_gate import (
     run_attack_gate,
 )
 from drtc_chatbot.contexts.consultation.infrastructure.attacks import Attack
+from drtc_chatbot.contexts.consultation.infrastructure.chat_completions_generator import (
+    ChatCompletionsAnswerGenerator,
+)
+from drtc_chatbot.contexts.consultation.infrastructure.eval_cache import CachingAnswerGenerator
 from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
     AdversarialAnswerGenerator,
     ExtractiveAnswerGenerator,
@@ -187,16 +191,24 @@ class GeneratorDescription:
 
 
 @dataclass(frozen=True, slots=True)
+class AskSession:
+    """A question to ask with ONE generator, and what must be shown before it receives any text."""
+
+    ask: AskQuestion
+    info: GeneratorDescription | None  # None when nothing leaves the server
+
+
+@dataclass(frozen=True, slots=True)
 class ConsultationCliModule:
     """What ``drtc-consult`` needs: datasets, evaluation files and the rigs to measure with."""
 
     datasets: GoldenCaseSource
     store: AnswersEvaluationStore
     clock: Clock
-    evaluation: Callable[[str, str], RunAnswerEvaluation]  # (generator, retrieval)
+    evaluation: Callable[[str, str, bool], RunAnswerEvaluation]  # (generator, retrieval, cache)
     describe: Callable[[str], GeneratorDescription | None]  # (generator) None if it cannot run
     attack_gate: Callable[[str, Actor, EvalCase], Awaitable[list[AttackOutcome]]]
-    ask: Callable[[str], AskQuestion | None]  # (provider)
+    ask: Callable[[str], AskSession | None]  # (provider)
     generators: tuple[str, ...] = field(default=("oracle", "extractive", "real"))
 
 
@@ -239,14 +251,23 @@ def build_embedding_provider(settings: Settings) -> EmbeddingProvider | None:
 
 def build_answer_generator(settings: Settings) -> AnswerGenerator | None:
     """The author of the answers the settings ask for (None: answer with the sources only)."""
-    if settings.answer_provider == "fake":
+    provider = settings.answer_provider
+    if provider == "fake":
         return ExtractiveAnswerGenerator()
-    if settings.answer_provider in {"openai", "gemini"}:
-        # The real providers arrive in stage S4 of spec 005; refusing to start beats silently
-        # not answering.
-        raise RuntimeError(
-            f"DRTC_ANSWER_PROVIDER={settings.answer_provider} is not available yet "
-            "(spec 005, stage S4)"
+    if provider in {"openai", "gemini"}:
+        key = settings.openai_api_key if provider == "openai" else settings.gemini_api_key
+        if key is None:  # the settings validator already refuses this; kept so the type is honest
+            raise RuntimeError(f"DRTC_ANSWER_PROVIDER={provider} needs its API key")
+        model = (
+            settings.openai_answer_model if provider == "openai" else settings.gemini_answer_model
+        )
+        return ChatCompletionsAnswerGenerator(
+            provider,
+            key,
+            model,
+            reasoning_effort=settings.answer_reasoning_effort,
+            max_output_tokens=settings.answer_max_output_tokens,
+            timeout_seconds=settings.answer_timeout_seconds,
         )
     return None
 
@@ -389,20 +410,36 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
         )
         return EvaluationRig(ask, packs, sink)
 
-    def chosen_generator(name: str, case: EvalCase) -> AnswerGenerator | None:
+    caches: dict[int, CachingAnswerGenerator] = {}
+
+    def cached(real: AnswerGenerator) -> AnswerGenerator:
+        # One wrapper for the whole run, so hits and misses can be counted.
+        return caches.setdefault(
+            0, CachingAnswerGenerator(real, settings.evaluation_dir / ".cache")
+        )
+
+    def chosen_generator(
+        name: str, case: EvalCase, *, cache: bool = False
+    ) -> AnswerGenerator | None:
         if name == "oracle":
             if not case.answerable:
                 return FixedOutcomeGenerator()
             return OracleAnswerGenerator([(e.version_id, e.path) for e in case.expected])
         if name == "extractive":
             return ExtractiveAnswerGenerator()
-        return build_answer_generator(settings)  # "real": what DRTC_ANSWER_PROVIDER says
+        real = build_answer_generator(settings)  # "real": what DRTC_ANSWER_PROVIDER says
+        if cache and real is not None:
+            return cached(real)
+        return real
 
-    def evaluation(generator: str, retrieval: str) -> RunAnswerEvaluation:
+    def evaluation(generator: str, retrieval: str, cache: bool) -> RunAnswerEvaluation:
         return RunAnswerEvaluation(
             datasets,
             lambda case: evaluation_rig(
-                case, chosen_generator(generator, case), retrieval, inject=generator == "oracle"
+                case,
+                chosen_generator(generator, case, cache=cache),
+                retrieval,
+                inject=generator == "oracle",
             ),
             now=clock.now,
         )
@@ -420,20 +457,25 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
         sample = EvalCase("describe", "", "golden", "draft", answerable=True)
         return describe_generator(settings, chosen_generator(generator, sample))
 
-    def cli_ask(provider: str) -> AskQuestion | None:
-        generator = (
+    def cli_ask(provider: str) -> AskSession | None:
+        chosen = (
             ExtractiveAnswerGenerator()
             if provider == "fake"
             else build_answer_generator(settings.model_copy(update={"answer_provider": provider}))
         )
-        return AskQuestion(
+        if chosen is None:
+            return None
+        ask = AskQuestion(
             retriever=RetrievalEvidence(search, GetReadingUnit(reading)),
-            generator=generator,
+            generator=chosen,
             limits=ConsultationLimits(_EVALUATION_LIMITS, monotonic=time.monotonic),
             policy=AbstentionPolicy(),
             pack_builder=EvidencePackBuilder(max_chars=settings.answer_evidence_max_chars),
             settings=ask_settings,
         )
+        # The estimate and the notice come from the generator that WILL receive the text, never from
+        # what the settings happen to say.
+        return AskSession(ask, describe_generator(settings, chosen) if chosen.external else None)
 
     return Container(
         settings=settings,

@@ -78,9 +78,12 @@ ignore = [
 # The use case is one linear flow with a terminal branch per abstention cause: splitting it would hide the order.
 # It catches Exception on purpose (one generic error event; only the exception TYPE is logged).
 "src/drtc_chatbot/contexts/consultation/application/ask_question.py" = ["BLE001", "PLR0915"]
+# Every failure of the SDK becomes a fixed-message error (the original may repeat the request or the key).
+"src/drtc_chatbot/contexts/consultation/infrastructure/chat_completions_generator.py" = ["BLE001"]
 # Tests of the consultation: compound asserts read better as one fact, and some import inside a test on purpose.
 "tests/e2e/test_consultation*.py" = ["PT018"]
 "tests/e2e/test_answers_gate.py" = ["PT018"]
+"tests/unit/test_answer_generators.py" = ["PT018", "E501"]
 "tests/integration/consultation/**/*.py" = ["PT018"]
 "tests/unit/consultation/**/*.py" = ["PT018", "PLC0415", "E501", "RUF001", "RUF002", "B008", "PLR0913", "PLR0917", "PLC0207", "SLF001", "FBT003"]
 "src/drtc_chatbot/contexts/retrieval/**/*.py" = ["E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "RUF001", "RUF002"]
@@ -89,6 +92,8 @@ ignore = [
 "src/drtc_chatbot/contexts/*/presentation/http/schemas.py" = ["E501"]
 "src/drtc_chatbot/contexts/ingestion/application/commands/preview_ingestion.py" = ["S311"]
 # Typer builds the CLI from nested command functions and boolean flag options.
+# The composition root is one long wiring function by design (ADR-0002).
+"src/drtc_chatbot/bootstrap/container.py" = ["PLR0915", "FBT001"]
 "src/drtc_chatbot/contexts/ingestion/presentation/cli/app.py" = ["PLR0915", "FBT002"]
 "src/drtc_chatbot/contexts/retrieval/presentation/cli/app.py" = ["PLR0915", "PLR0913", "PLR0917", "FBT002", "E501"]
 "src/drtc_chatbot/contexts/consultation/presentation/cli/app.py" = ["PLR0915", "FBT002", "FBT001", "B019"]

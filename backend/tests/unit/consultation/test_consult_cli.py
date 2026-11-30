@@ -40,6 +40,12 @@ class Outcome:
     detail: str = ""
 
 
+@dataclass
+class Session:
+    ask: Any
+    info: Info | None
+
+
 class Store:
     def __init__(self) -> None:
         self.baseline: Mapping[str, Any] | None = None
@@ -73,7 +79,7 @@ class Module:
         self.datasets, self.store, self.clock = self.source, Store(), Clock()
         self._external, self._attacks_pass, self.evaluations = external, attacks_pass, 0
 
-    def evaluation(self, generator: str, retrieval: str, /) -> RunAnswerEvaluation:
+    def evaluation(self, generator: str, retrieval: str, cache: bool, /) -> RunAnswerEvaluation:
         self.evaluations += 1
         return RunAnswerEvaluation(
             self.source, rigs, now=lambda: datetime(2026, 11, 30, tzinfo=UTC)
@@ -96,8 +102,11 @@ class Module:
             Outcome("invented_id", self._attacks_pass, "x"),
         ]
 
-    def ask(self, provider: str, /):  # type: ignore[no-untyped-def]
-        return rigs(ANSWERABLE).ask
+    def ask(self, provider: str, /) -> Any:
+        if provider == "none":
+            return None
+        external = provider != "fake"
+        return Session(rigs(ANSWERABLE).ask, Info(provider=provider) if external else None)
 
 
 def app_for(module: Module):  # type: ignore[no-untyped-def]
@@ -236,3 +245,29 @@ def test_ask_refuses_an_invalid_question_without_repeating_it() -> None:
     result = runner.invoke(app_for(Module()), ["ask", "x" * 601])
 
     assert result.exit_code == 1 and "xxxx" not in result.output
+
+
+@pytest.mark.spec("005-FR-042")
+def test_ask_with_an_external_provider_shows_the_estimate_of_that_provider_and_sends_nothing_without_a_yes() -> (
+    None
+):
+    module = Module()
+
+    result = runner.invoke(app_for(module), ["ask", "¿Cuándo se cancela?", "--provider", "gemini"])
+
+    assert (
+        result.exit_code == 2
+        and "Se enviarán 1 preguntas a gemini/gemini-3.8-flash" in result.output
+    )
+    assert "Google puede usar y revisar" in result.output and "Nada se envió" in result.output
+    assert "conclusion" not in result.output  # no answer: nothing was asked of the provider
+    with_yes = runner.invoke(
+        app_for(module), ["ask", "¿Cuándo se cancela?", "--provider", "gemini", "--yes"]
+    )
+    assert with_yes.exit_code == 0 and "conclusion" in with_yes.output
+
+
+def test_ask_without_a_generator_for_that_provider_says_so() -> None:
+    result = runner.invoke(app_for(Module()), ["ask", "¿hola?", "--provider", "none"])
+
+    assert result.exit_code == 1 and "no hay generador" in result.output
