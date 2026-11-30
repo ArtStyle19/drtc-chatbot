@@ -74,6 +74,12 @@ ignore = [
 "src/drtc_chatbot/contexts/legal_corpus/domain/*.py" = ["E501", "PLR0911", "PLR0912", "RUF001", "RUF002"]
 # The reference parser holds user-facing Spanish text, regexes and a flat dispatch on step kinds.
 "src/drtc_chatbot/contexts/consultation/**/*.py" = ["E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "RUF001", "RUF002"]
+# The use case is one linear flow with a terminal branch per abstention cause: splitting it would hide the order.
+# It catches Exception on purpose (one generic error event; only the exception TYPE is logged).
+"src/drtc_chatbot/contexts/consultation/application/ask_question.py" = ["BLE001", "PLR0915"]
+# Tests of the consultation: compound asserts read better as one fact, and some import inside a test on purpose.
+"tests/e2e/test_consultation_*.py" = ["PT018"]
+"tests/unit/consultation/**/*.py" = ["PT018", "PLC0415", "E501", "RUF001", "RUF002", "B008", "PLR0913", "PLR0917", "PLC0207", "SLF001"]
 "src/drtc_chatbot/contexts/retrieval/**/*.py" = ["E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "RUF001", "RUF002"]
 # FastAPI routers declare each query parameter as an argument; the CLI/ingestion samples use random sampling.
 "src/drtc_chatbot/contexts/*/presentation/http/router.py" = ["PLR0917", "E501"]
