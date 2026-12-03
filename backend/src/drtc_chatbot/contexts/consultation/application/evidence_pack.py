@@ -77,6 +77,7 @@ class EvidencePackBuilder:
             page_start=node.page_start,
             page_end=node.page_end,
             citation=node.citation,
+            citation_formal=node.citation_formal,
             review_warnings=node.review_warnings,
             matched=node.matched,
         )

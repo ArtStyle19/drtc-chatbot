@@ -33,6 +33,7 @@ def node(
         page_start=1,
         page_end=1,
         citation=f"RENAT, {path}",
+        citation_formal=f"RENAT, {path}. Edición de prueba (edición no verificada).",
         review_warnings=warnings,
         matched=matched,
     )

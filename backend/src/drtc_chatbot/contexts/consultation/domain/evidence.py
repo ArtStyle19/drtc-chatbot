@@ -54,6 +54,7 @@ class EvidenceItem:
     page_start: int
     page_end: int
     citation: str  # written by the server (short citation of the provision)
+    citation_formal: str  # written by the server: adds the edition and its verification status
     review_warnings: tuple[str, ...] = ()
     matched: bool = True  # found by the search (False: it came in as context of one that was)
 

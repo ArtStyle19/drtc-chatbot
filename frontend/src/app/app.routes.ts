@@ -20,8 +20,8 @@ export const routes: Routes = [
     loadComponent: () => import('./features/search/feature/search-page').then((m) => m.SearchPage),
   },
   {
+    // No static `title`: the page says whether it is showing an answer (never what was asked).
     path: 'consultas',
-    title: 'Consultas · DRTC Puno',
     loadComponent: () =>
       import('./features/consultation/feature/consultation-page').then((m) => m.ConsultationPage),
   },

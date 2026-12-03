@@ -56,6 +56,9 @@ class SourceOut(BaseModel):
 
     id: str = Field(description="E1, E2…: identificador de esta consulta; la persona ve la cita.")
     citation: str = Field(description="Cita redactada por el servidor.")
+    citation_formal: str = Field(
+        description="Cita para pegar en un documento: incluye la edición y su estado de verificación."
+    )
     instrument_id: str
     instrument_short_name: str
     version_id: str
@@ -74,6 +77,7 @@ class SourceOut(BaseModel):
         return cls(
             id=view.id,
             citation=view.citation,
+            citation_formal=view.citation_formal,
             instrument_id=view.instrument_id,
             instrument_short_name=view.instrument_short_name,
             version_id=view.version_id,

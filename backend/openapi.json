@@ -2086,6 +2086,11 @@
             "title": "Citation",
             "type": "string"
           },
+          "citation_formal": {
+            "description": "Cita para pegar en un documento: incluye la edición y su estado de verificación.",
+            "title": "Citation Formal",
+            "type": "string"
+          },
           "edition_label": {
             "title": "Edition Label",
             "type": "string"
@@ -2159,6 +2164,7 @@
         "required": [
           "id",
           "citation",
+          "citation_formal",
           "instrument_id",
           "instrument_short_name",
           "version_id",

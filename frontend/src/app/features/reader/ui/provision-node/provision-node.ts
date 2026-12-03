@@ -10,7 +10,7 @@ import {
   provisionAnchor,
 } from '../../data-access/provision-labels';
 import { ReadingTreeNode } from '../../data-access/reading-tree';
-import { CiteButton } from '../cite-button/cite-button';
+import { CiteButton } from '../../../../shared/ui/cite-button/cite-button';
 
 export interface HistorySelection {
   readonly path: string;

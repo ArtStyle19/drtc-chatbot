@@ -55,6 +55,12 @@ async def test_a_real_question_gets_an_answer_whose_quotes_are_verbatim_in_the_c
                     assert citation["quote"] and find_quote(citation["quote"], node.current.text)
                     checked += 1
         assert checked >= 2
+        for (
+            source
+        ) in by_id.values():  # the formal citation says the edition and that it is not verified
+            formal = source["citation_formal"]
+            assert "Edición:" in formal and "no verificada frente a la fuente oficial" in formal
+            assert "Fuente:" in formal and "del PDF" in formal
         assert "no se presenta como vigente" in body["answer"]["validity_statement"]
 
 

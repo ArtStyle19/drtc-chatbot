@@ -58,6 +58,9 @@ logger = structlog.get_logger(__name__)
 PROMPT_VERSION = "answer.v1"
 _PROMPT_OVERHEAD_CHARS = 6_000  # instructions and schema that travel with the evidence
 _NONE = GeneratorInfo(provider="none", model="", demo=False)
+# What the person is shown as "found": the passages the search matched (not the context read around them),
+# and not more than a person can look at. The answer, when there is one, lists exactly what it cites.
+MAX_FOUND_SOURCES = 8
 _UNEXPECTED = "Ocurrió un error inesperado al preparar la respuesta. Inténtelo de nuevo."
 
 
@@ -125,8 +128,9 @@ class AskQuestion:
         the usual handlers answer 422 or 429.
         """
         question = Question.create(raw_question)
-        self._limits.admit(actor.actor_id)
+        # Capacity first: a refusal because the service is busy must not use up the person's rate.
         self._limits.ensure_capacity()
+        self._limits.admit(actor.actor_id)
         return question
 
     async def execute(self, actor: Actor, raw_question: str) -> AsyncGenerator[ConsultationEvent]:
@@ -302,7 +306,8 @@ class AskQuestion:
 
     @staticmethod
     def _sources(pack: EvidencePack, role: SourceRole) -> tuple[SourceView, ...]:
-        return tuple(SourceView.of(item, role) for item in pack.items)
+        found = [item for item in pack.items if item.matched] or list(pack.items)
+        return tuple(SourceView.of(item, role) for item in found[:MAX_FOUND_SOURCES])
 
     def _since(self, mark: float) -> float:
         return round((self._timer() - mark) * 1000, 1)

@@ -46,6 +46,7 @@ def item(
         page_start=41,
         page_end=41,
         citation=citation,
+        citation_formal=f"{citation}. Edición de prueba (edición no verificada).",
         review_warnings=warnings,
         matched=matched,
     )

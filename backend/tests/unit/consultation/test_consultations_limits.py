@@ -6,10 +6,12 @@ import pytest
 
 from drtc_chatbot.contexts.consultation.application.limits import ConsultationLimits, LimitSettings
 from drtc_chatbot.contexts.consultation.domain.errors import (
+    ConsultationBusyError,
     GenerationFailure,
     GenerationUnavailableError,
+    RateLimitedError,
 )
-from tests.unit.consultation.fakes import SpyGenerator, SpyRetriever, Ticker, build
+from tests.unit.consultation.fakes import ACTOR, SpyGenerator, SpyRetriever, Ticker, build
 from tests.unit.consultation.test_ask_question import honest_draft
 from tests.unit.consultation.test_consultations_route import client_for
 
@@ -110,3 +112,24 @@ async def test_a_model_too_expensive_for_the_cap_is_not_called_and_the_person_st
 
     assert generator.received == []
     assert body["abstention"]["reason"] == "provider_failed" and body["sources"]
+
+
+@pytest.mark.spec("005-FR-030")
+async def test_a_consultation_refused_because_the_service_is_busy_does_not_use_up_the_persons_rate() -> (
+    None
+):
+    clock = Ticker()
+    limits = ConsultationLimits(
+        LimitSettings(1, 2, 100, 0.10, 5.0), monotonic=clock, today=lambda: "d"
+    )
+    use_case = build(SpyRetriever(), SpyGenerator(draft=honest_draft()), limits=limits, timer=clock)
+
+    with limits.slot():  # somebody else holds the only slot
+        for _ in range(5):
+            with pytest.raises(ConsultationBusyError):
+                use_case.prepare(ACTOR, "¿habilitación?")
+
+    use_case.prepare(ACTOR, "¿habilitación?")  # the person still has their two a minute
+    use_case.prepare(ACTOR, "¿habilitación?")
+    with pytest.raises(RateLimitedError):
+        use_case.prepare(ACTOR, "¿habilitación?")

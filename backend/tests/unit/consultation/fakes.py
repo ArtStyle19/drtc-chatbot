@@ -45,6 +45,7 @@ def retrieved_node(
         page_start=3,
         page_end=3,
         citation=f"{instrument}, {path}",
+        citation_formal=f"{instrument}, {path}. Edición de prueba (edición no verificada).",
         matched=matched,
     )
 

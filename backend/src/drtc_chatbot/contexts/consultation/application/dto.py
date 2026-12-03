@@ -33,7 +33,8 @@ class RetrievedNode:
     text: str
     page_start: int
     page_end: int
-    citation: str
+    citation: str  # short form, written by the corpus
+    citation_formal: str  # to paste in a document: edition and verification status included
     review_warnings: tuple[str, ...] = ()
     matched: bool = False  # the search found this very passage (False: it came with its unit)
 
@@ -94,6 +95,7 @@ class SourceView:
 
     id: str
     citation: str
+    citation_formal: str
     instrument_id: str
     instrument_short_name: str
     version_id: str
@@ -115,6 +117,7 @@ class SourceView:
         return cls(
             id=item.id,
             citation=item.citation,
+            citation_formal=item.citation_formal,
             instrument_id=item.instrument_id,
             instrument_short_name=item.instrument_short_name,
             version_id=item.version_id,

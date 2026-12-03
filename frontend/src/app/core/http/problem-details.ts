@@ -21,6 +21,21 @@ const USER_FACING_CODES = new Set([
   'daily_cap_reached',
 ]);
 
+/**
+ * The problem details of an error body. A request made with `responseType: 'text'` (the stream of the
+ * consultations) delivers the body of an error as a STRING: it is parsed here, and what is not a problem is null.
+ */
+function problemOf(body: unknown): ProblemDetails | null {
+  if (typeof body === 'string') {
+    try {
+      return problemOf(JSON.parse(body));
+    } catch {
+      return null;
+    }
+  }
+  return body !== null && typeof body === 'object' ? (body as ProblemDetails) : null;
+}
+
 export interface MessageOptions {
   /** What a 404 means in the current screen, e.g. "No encontramos esa disposición.". */
   readonly notFound?: string;
@@ -37,7 +52,7 @@ export function toUserMessage(error: unknown, options: MessageOptions = {}): str
   if (error.status === 0) {
     return 'No se pudo conectar con el servidor. Verifique su conexión e intente nuevamente.';
   }
-  const problem = error.error as ProblemDetails | null;
+  const problem = problemOf(error.error);
   if (problem?.code && USER_FACING_CODES.has(problem.code) && problem.detail?.trim()) {
     return problem.detail;
   }

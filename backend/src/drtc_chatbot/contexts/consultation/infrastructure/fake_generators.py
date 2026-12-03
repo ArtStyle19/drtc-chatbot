@@ -24,7 +24,9 @@ _ABBREVIATIONS = frozenset(
     {"art", "lit", "num", "núm", "inc", "nro", "n", "d.s", "ss", "sr", "sra", "dr"}
 )
 _SENTENCE_END = re.compile(r"[.;:](?=\s+[A-ZÁÉÍÓÚÑ¿¡])")
-_MAX_WORDS = 40
+# A sentence of a norm often ends with its condition: cut it as late as possible, and say so when cut.
+_MAX_WORDS = 90
+_CUT = " […]"
 _QUOTE_WORDS = 12
 
 
@@ -37,7 +39,8 @@ def first_sentence(text: str) -> str:
             continue
         flat = flat[: match.end()]
         break
-    return " ".join(flat.split()[:_MAX_WORDS])
+    words = flat.split()
+    return " ".join(words[:_MAX_WORDS]) + (_CUT if len(words) > _MAX_WORDS else "")
 
 
 def quote_of(sentence: str) -> str:

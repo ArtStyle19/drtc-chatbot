@@ -60,6 +60,7 @@ async def test_a_question_gets_a_validated_answer_with_the_servers_citations() -
         body["sources"][0]["may_be_presented_as_current"] is False
         and body["sources"][0]["role"] == "support"
     )
+    assert body["sources"][0]["citation_formal"].endswith("(edición no verificada).")
     assert "no se presenta como vigente" in body["answer"]["validity_statement"]
     assert body["answer"]["evidence_state"] == {"cited": 1, "verified_current": 0, "unverified": 1}
     assert body["answer"]["disclaimer"].startswith("Herramienta orientativa")

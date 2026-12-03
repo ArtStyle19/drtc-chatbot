@@ -37,8 +37,20 @@ def test_the_first_sentence_is_not_cut_at_an_abbreviation(text: str, expected: s
     assert first_sentence(text) == expected
 
 
-def test_a_very_long_sentence_is_trimmed_to_forty_words() -> None:
-    assert len(first_sentence("palabra " * 100).split()) == 40
+def test_a_long_sentence_keeps_its_ending_and_a_huge_one_says_that_it_was_cut() -> None:
+    condition = (
+        "Se habilita el vehículo "
+        + "y otro requisito " * 20
+        + "siempre y cuando cumpla las condiciones."
+    )
+    huge = "palabra " * 200
+
+    assert first_sentence(condition).endswith(
+        "siempre y cuando cumpla las condiciones."
+    )  # 69 words, whole
+    cut = first_sentence(huge)
+    assert cut.endswith(" […]")
+    assert len(cut.split()) == 91  # ninety words and the mark
 
 
 @pytest.mark.spec("005-FR-033")

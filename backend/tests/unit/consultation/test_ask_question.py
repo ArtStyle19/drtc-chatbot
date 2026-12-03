@@ -454,3 +454,54 @@ async def test_every_consultation_records_exactly_one_metrics_event_with_stage_l
         0
     ].latency_ms.keys()
     assert sink.records[0].evidence_items == 2 and sink.records[0].question_chars == len(QUESTION)
+
+
+@pytest.mark.spec("005-FR-005")
+async def test_the_sources_found_are_the_passages_the_search_matched_and_not_the_context_read_around_them() -> (
+    None
+):
+    from drtc_chatbot.contexts.consultation.application.dto import RetrievedEvidence, RetrievedUnit
+    from tests.unit.consultation.fakes import retrieved_node
+
+    unit = RetrievedUnit(
+        "articulo:70",
+        (
+            retrieved_node("articulo:70", RENAT_70, matched=True),
+            *(
+                retrieved_node(
+                    f"articulo:70/numeral:{n}", f"texto de contexto número {n} " * 4, matched=False
+                )
+                for n in range(1, 6)
+            ),
+        ),
+    )
+    retriever = SpyRetriever(RetrievedEvidence((unit,), 0.8, "m"))
+
+    events = await collect(build(retriever, SpyGenerator(draft=honest_draft())), QUESTION)
+
+    found = next(e for e in events if isinstance(e, SourcesEvent))
+    assert [s.path for s in found.sources] == [
+        "articulo:70"
+    ]  # the five context nodes are read, not listed
+
+
+@pytest.mark.spec("005-FR-005")
+async def test_no_more_than_eight_sources_are_listed_as_found() -> None:
+    from drtc_chatbot.contexts.consultation.application.ask_question import MAX_FOUND_SOURCES
+    from drtc_chatbot.contexts.consultation.application.dto import RetrievedEvidence, RetrievedUnit
+    from tests.unit.consultation.fakes import retrieved_node
+
+    units = tuple(
+        RetrievedUnit(
+            f"articulo:{n}",
+            (retrieved_node(f"articulo:{n}", f"texto del artículo {n} con palabras suficientes"),),
+        )
+        for n in range(1, 13)
+    )
+    retriever = SpyRetriever(RetrievedEvidence(units, 0.8, "m"))
+
+    events = await collect(build(retriever, None), QUESTION)
+
+    found = next(e for e in events if isinstance(e, SourcesEvent))
+    assert len(found.sources) == MAX_FOUND_SOURCES == 8
+    assert [s.id for s in found.sources][:2] == ["E1", "E2"]  # the most relevant first

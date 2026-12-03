@@ -88,6 +88,7 @@ def _retrieved_node(
         page_start=node.current.page_start,
         page_end=node.current.page_end,
         citation=node.current.citation.short,
+        citation_formal=node.current.citation.formal,
         review_warnings=tuple(warning.code for warning in node.warnings),
         matched=matched,
     )

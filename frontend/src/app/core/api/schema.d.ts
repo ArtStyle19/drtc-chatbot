@@ -1080,6 +1080,11 @@ export interface components {
              * @description Cita redactada por el servidor.
              */
             citation: string;
+            /**
+             * Citation Formal
+             * @description Cita para pegar en un documento: incluye la edición y su estado de verificación.
+             */
+            citation_formal: string;
             /** Edition Label */
             edition_label: string;
             /**
