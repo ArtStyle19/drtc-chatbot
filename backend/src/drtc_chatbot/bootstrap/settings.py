@@ -36,6 +36,7 @@ _REASONING_EFFORTS = {
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="DRTC_",
+        env_ignore_empty=True,  # an empty variable (compose passes `VAR=`) means "not set"
         env_file=("../.env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
@@ -86,7 +87,8 @@ class Settings(BaseSettings):
     # would change the answers).
     answer_provider: Literal["openai", "gemini", "fake", "none"] = "none"
     openai_answer_model: str = "gpt-6-luna"
-    gemini_answer_model: str = "gemini-3.8-flash"
+    # gemini-3.8-flash did not answer on the free tier (503/429, 2026-11-30).
+    gemini_answer_model: str = "gemini-3.5-flash-lite"
     answer_reasoning_effort: str = "low"
     answer_max_output_tokens: int = Field(
         default=16_000, ge=1_000

@@ -42,6 +42,7 @@ T = TypeVar("T")
 ACTOR = Actor("cli", ActorKind.SERVICE)
 GENERATORS = ("oracle", "extractive", "adversarial", "real")
 RETRIEVALS = ("lexical", "hybrid")
+_SMALLEST_SHOWN = 0.0001  # a cost below this is not worth four zeros
 _LABELS = {
     "validated_rate": "preguntas con respuesta que se respondieron",
     "false_abstention_rate": "falsa abstención",
@@ -76,6 +77,17 @@ class AttackResult(Protocol):
     def detail(self) -> str: ...
 
 
+class SearchSend(Protocol):
+    @property
+    def model(self) -> str: ...
+    @property
+    def data_notice(self) -> str | None: ...
+    @property
+    def tokens(self) -> int: ...
+    @property
+    def cost_usd(self) -> float | None: ...
+
+
 class AskSession(Protocol):
     @property
     def ask(self) -> AskQuestion: ...
@@ -90,7 +102,10 @@ class ConsultationCliModule(Protocol):
     def store(self) -> AnswersEvaluationStore: ...
     @property
     def clock(self) -> Clock: ...
-    def evaluation(self, generator: str, retrieval: str, cache: bool, /) -> RunAnswerEvaluation: ...
+    def evaluation(
+        self, generator: str, retrieval: str, *, cache: bool = False
+    ) -> RunAnswerEvaluation: ...
+    def search_send(self, questions: Sequence[str], /) -> SearchSend | None: ...
     def describe(self, generator: str, /) -> GeneratorInfo | None: ...
     def attack_gate(
         self, retrieval: str, actor: Actor, case: EvalCase, /
@@ -117,22 +132,45 @@ def _confirm_sending(*, yes: bool, what: str) -> None:
     raise typer.Exit(2)
 
 
-def _announce(info: GeneratorInfo, questions: int, *, yes: bool) -> None:
-    if not info.external:
+def _sending(questions: int) -> str:
+    return "se enviará 1 pregunta" if questions == 1 else f"se enviarán {questions} preguntas"
+
+
+def _small_money(value: float | None) -> str:
+    if value is None:
+        return "precio desconocido"
+    return "menos de 0.0001 USD" if value < _SMALLEST_SHOWN else f"≈ {value:.4f} USD"
+
+
+def _confirm_what_leaves(
+    questions: int,
+    *,
+    search: SearchSend | None,
+    generator: GeneratorInfo | None,
+    yes: bool,
+) -> None:
+    """Shows EVERY send of this run (searching by meaning and writing the answer), then asks once (FR-042)."""
+    drafting = generator is not None and generator.external
+    if search is None and not drafting:
         return
-    if info.data_notice:
-        typer.secho(f"Aviso: {info.data_notice}", fg=typer.colors.YELLOW)
-    cost = (
-        "precio desconocido"
-        if info.worst_case_cost_usd is None
-        else f"hasta ≈ {info.worst_case_cost_usd * questions:.2f} USD"
-    )
-    typer.echo(
-        f"Se enviarán {questions} preguntas a {info.provider}/{info.model}: costo máximo estimado {cost} (cota superior)."
-    )
-    _confirm_sending(
-        yes=yes, what="Los textos de las preguntas y de las normas salen del servidor."
-    )
+    if search is not None:
+        if search.data_notice:
+            typer.secho(f"Aviso: {search.data_notice}", fg=typer.colors.YELLOW)
+        typer.echo(
+            f"Para buscar por significado {_sending(questions)} a {search.model}: "
+            f"≈ {search.tokens:,} tokens, costo {_small_money(search.cost_usd)} (cota superior)."
+        )
+    if generator is not None and drafting:
+        if generator.data_notice and generator.data_notice != (search and search.data_notice):
+            typer.secho(f"Aviso: {generator.data_notice}", fg=typer.colors.YELLOW)
+        worst = generator.worst_case_cost_usd
+        cost = "precio desconocido" if worst is None else f"hasta ≈ {worst * questions:.2f} USD"
+        typer.echo(
+            f"{_sending(questions).capitalize()} a {generator.provider}/{generator.model}: "
+            f"costo máximo estimado {cost} (cota superior)."
+        )
+    what = "y de las normas " if drafting else ""
+    _confirm_sending(yes=yes, what=f"Los textos de las preguntas {what}salen del servidor.")
 
 
 def _pct(value: float | int | None) -> str:
@@ -244,8 +282,9 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
                     err=True,
                 )
                 return 1
-            if session.info is not None:
-                _announce(session.info, 1, yes=yes)
+            _confirm_what_leaves(
+                1, search=module.search_send([question]), generator=session.info, yes=yes
+            )
             ask = session.ask
             terminal = None
             try:
@@ -299,6 +338,12 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
         tolerance: Annotated[
             float, typer.Option(help="Caída permitida antes de fallar.")
         ] = DEFAULT_TOLERANCE,
+        pause: Annotated[
+            float,
+            typer.Option(
+                min=0, help="Segundos entre preguntas (el plan gratuito rechaza las ráfagas)."
+            ),
+        ] = 0.0,
         yes: Annotated[
             bool, typer.Option("--yes", help="Confirma el envío al proveedor externo.")
         ] = False,
@@ -313,7 +358,7 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
 
         async def action(module: ConsultationCliModule) -> int:
             if generator == "adversarial":
-                return await _attacks(module, retrieval)
+                return await _attacks(module, retrieval, yes=yes)
             info = module.describe(generator)
             if generator == "real" and info is None:
                 typer.secho(
@@ -324,17 +369,21 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
                 return 1
 
             async def confirm(cases: Sequence[EvalCase]) -> bool:
-                if info is not None and info.external:
-                    _announce(info, len(cases), yes=yes)
+                search = (
+                    module.search_send([c.question for c in cases])
+                    if retrieval == "hybrid"
+                    else None
+                )
+                _confirm_what_leaves(len(cases), search=search, generator=info, yes=yes)
                 return True
 
             try:
                 label = (
                     f"{info.provider}/{info.model}" if generator == "real" and info else generator
                 )
-                result = await module.evaluation(generator, retrieval, cache).execute(
+                result = await module.evaluation(generator, retrieval, cache=cache).execute(
                     ACTOR, dataset, generator=label, retrieval=retrieval,
-                    real_model=generator == "real", limit=limit, confirm=confirm,
+                    real_model=generator == "real", limit=limit, confirm=confirm, pause_seconds=pause,
                 )  # fmt: skip
             except ConfirmationDeclinedError:
                 return 1
@@ -376,8 +425,11 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
         if code:
             raise typer.Exit(code)
 
-    async def _attacks(module: ConsultationCliModule, retrieval: str) -> int:
+    async def _attacks(module: ConsultationCliModule, retrieval: str, *, yes: bool) -> int:
         cases = [c for c in module.datasets.load("golden-v1") if c.answerable and c.expected]
+        if retrieval == "hybrid":  # the same question for every attack: it is embedded once
+            search = module.search_send([cases[0].question])
+            _confirm_what_leaves(1, search=search, generator=None, yes=yes)
         outcomes = await module.attack_gate(retrieval, ACTOR, cases[0])
         failed = [o for o in outcomes if not o.passed]
         for outcome in outcomes:

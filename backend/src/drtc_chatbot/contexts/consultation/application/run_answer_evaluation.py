@@ -5,6 +5,7 @@ is measured is what a person would get. The generator, the retrieval and the inj
 (the oracle) are decided by the rig factory the composition root supplies: this module knows none of them.
 """
 
+import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -101,6 +102,8 @@ async def run_case(rig: EvaluationRig, actor: Actor, case: EvalCase) -> CaseDeta
         "tokens_out": (metrics.tokens_out or 0) if metrics else 0,
         "cost_usd": metrics.cost_usd if metrics else None,
         "latency_ms": (metrics.latency_ms.get("total", 0.0)) if metrics else 0.0,
+        "best_similarity": metrics.best_similarity if metrics else None,
+        "embedding_model": metrics.embedding_model if metrics else None,
     }
     if isinstance(terminal, AnswerEvent):
         result = terminal.result
@@ -166,10 +169,12 @@ class RunAnswerEvaluation:
         rigs: RigFactory,
         *,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._source = source
         self._rigs = rigs
         self._now = now
+        self._sleep = sleep
 
     async def execute(
         self,
@@ -181,13 +186,18 @@ class RunAnswerEvaluation:
         real_model: bool,
         limit: int | None = None,
         confirm: Callable[[Sequence[EvalCase]], Awaitable[bool]] | None = None,
+        pause_seconds: float = 0.0,
     ) -> AnswersReport:
         cases = list(self._source.load(dataset))
         if limit is not None:
             cases = cases[:limit]
         if confirm is not None and not await confirm(cases):
             raise ConfirmationDeclinedError
-        details = [await run_case(self._rigs(case), actor, case) for case in cases]
+        details: list[CaseDetail] = []
+        for case in cases:
+            if details and pause_seconds > 0:  # a free tier refuses a burst of requests
+                await self._sleep(pause_seconds)
+            details.append(await run_case(self._rigs(case), actor, case))
         results = {d.result.case_id: d.result for d in details}
         approved = [c for c in cases if c.review_status == "approved"]
         return AnswersReport(

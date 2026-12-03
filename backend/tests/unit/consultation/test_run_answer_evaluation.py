@@ -35,6 +35,7 @@ ANSWERABLE = EvalCase(
     (SUPPORT,),
 )
 UNANSWERABLE = EvalCase("q-2", "¿Cómo declaro el impuesto a la renta?", "golden", "draft", False)
+ANSWERABLE_AGAIN = EvalCase("q-9", "¿Cuándo se cancela?", "golden", "draft", True)
 LONG = EvalCase("b-long", "x" * 601, "long", "draft", False, expect_outcome="rejected")
 PII = EvalCase(
     "b-pii",
@@ -187,3 +188,27 @@ async def test_when_the_person_does_not_confirm_nothing_runs() -> None:
         )
 
     assert seen == [1]
+
+
+@pytest.mark.spec("005-FR-039")
+async def test_each_case_records_the_similarity_the_abstention_gate_would_look_at() -> None:
+    report, _ = await run([ANSWERABLE])
+
+    assert report.details[0].result.best_similarity == 0.8  # what the scripted retrieval reports
+
+
+@pytest.mark.spec("005-FR-042")
+async def test_a_pause_between_questions_keeps_a_free_tier_from_refusing_them() -> None:
+    waited: list[float] = []
+
+    async def note(seconds: float) -> None:
+        waited.append(seconds)
+
+    source = Source([ANSWERABLE, UNANSWERABLE, ANSWERABLE_AGAIN])
+    evaluation = RunAnswerEvaluation(source, rigs, sleep=note)
+
+    await evaluation.execute(
+        ACTOR, "golden-v1", generator="real", retrieval="hybrid", real_model=True, pause_seconds=4.0
+    )
+
+    assert waited == [4.0, 4.0]  # between questions, not before the first nor after the last

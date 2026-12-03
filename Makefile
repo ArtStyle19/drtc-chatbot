@@ -83,6 +83,18 @@ search: ## Search the content like the app does: make search Q="plazo para apela
 eval: ## Evaluation gate: exact + words against the committed baseline (no network, no cost)
 	$(BACKEND) uv run drtc-retrieval eval --modes exact,lexical --check-baseline
 
+# --------------------------------------------------------------------------- answers (spec 005)
+PROVIDER ?= fake
+.PHONY: consult
+consult: ## Ask like the app does: make consult Q="..." [PROVIDER=gemini|openai; fake = offline demo]. Asks before sending
+	@test -n "$(Q)" || { echo 'usage: make consult Q="¿Cuándo se cancela la habilitación?" [PROVIDER=gemini]'; exit 2; }
+	$(BACKEND) uv run drtc-consult ask "$(Q)" --provider $(PROVIDER)
+
+.PHONY: consult-eval
+consult-eval: ## Answers gate: ideal generator against the baseline, plus the named attacks (no network, no cost)
+	$(BACKEND) uv run drtc-consult eval --generator oracle --retrieval lexical --check-baseline
+	$(BACKEND) uv run drtc-consult eval --generator adversarial
+
 .PHONY: dev-backend
 dev-backend: ## Run the API with auto-reload on http://localhost:8000
 	$(BACKEND) uv run uvicorn drtc_chatbot.main:app --reload --port 8000 --no-access-log

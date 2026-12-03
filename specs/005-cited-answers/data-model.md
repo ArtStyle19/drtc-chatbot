@@ -24,7 +24,7 @@ El contexto `consultation` solo lee `retrieval` y `legal_corpus` a través de su
 | `path`, `unit_path`, `kind`, `label` | la disposición (nodo) y la unidad de lectura que la contiene |
 | `text` | texto **vigente** completo del nodo (`ReadingNode.current.text`) |
 | `page_start`, `page_end` | páginas físicas del PDF |
-| `citation` | cita breve redactada por el servidor (`ReadingNode.current.citation.short`) |
+| `citation`, `citation_formal` | cita breve y cita formal (edición y estado de verificación) redactadas por el servidor (`ReadingNode.current.citation`) |
 | `review_warnings` | códigos de `ReviewFlag` que se conservan (`continuation_after_quote`, `duplicate_unquoted_unit`, `annex_table_unstructured`); los nodos con `paragraph_replacement_unapplied` **no entran** |
 | `matched` | si coincidió en la búsqueda (frente a haber entrado por contexto) |
 
@@ -115,7 +115,7 @@ Pruebas: ningún valor de estos campos puede contener la pregunta, la respuesta 
 |---|---|---|
 | `DRTC_ANSWER_PROVIDER` | `none` | `openai` \| `gemini` \| `fake` \| `none`; **explícito** (no se elige por la presencia de una clave); `fake` prohibido en staging/producción; `none` ⇒ solo fuentes con aviso |
 | `DRTC_OPENAI_ANSWER_MODEL` | `gpt-6-luna` | ya existe en `.env` |
-| `DRTC_GEMINI_ANSWER_MODEL` | `gemini-3.8-flash` | |
+| `DRTC_GEMINI_ANSWER_MODEL` | `gemini-3.5-flash-lite` | `gemini-3.8-flash` no respondió en el plan gratuito (503/429, 2026-11-30) |
 | `DRTC_ANSWER_REASONING_EFFORT` | `low` | |
 | `DRTC_ANSWER_MAX_OUTPUT_TOKENS` | `16000` | incluye razonamiento |
 | `DRTC_ANSWER_TIMEOUT_SECONDS` | `40` | una llamada al proveedor |

@@ -42,6 +42,31 @@ quedan en el mismo volumen.
 **Las pruebas nunca usan esta base.** Vacían (`TRUNCATE`) todas las tablas de la base que reciban: por eso `DRTC_TEST_DATABASE_URL` debe apuntar a una base
 **desechable cuyo nombre contenga `test`** (`make test-db`) y las pruebas **se niegan** a correr contra otra (`tests/conftest.py`, `assert_disposable_database`).
 
+### Vectores de significado (`embed`)
+
+```bash
+cd backend
+uv run drtc-retrieval embed --dry-run    # cuánto falta y cuánto costaría; no envía nada
+uv run drtc-retrieval embed              # muestra la estimación y el aviso de datos, y pide confirmación
+```
+
+Guarda por tandas y se puede repetir: sigue donde quedó. En el plan gratuito de Gemini cada proyecto admite ≈ 1.000 textos
+al día (el corpus completo son 2.896); al llegar al tope se detiene solo. Cuente lo guardado con
+`docker exec drtc-chatbot-db-1 psql -U drtc -d drtc_chatbot -tAc "select count(*) from retrieval_embeddings"` y haga
+`make db-dump` al terminar.
+
+## Probar las consultas (spec 005)
+
+```bash
+DRTC_ANSWER_PROVIDER=fake make dev-backend   # demostración, sin IA; none = solo fuentes; gemini|openai = real
+make dev-frontend                            # http://localhost:4200/consultas
+make consult Q="¿Cuándo se cancela la habilitación de un vehículo?"    # lo mismo por consola
+make consult-eval                            # compuerta de respuestas, sin red
+```
+
+Con `DRTC_EMBEDDING_PROVIDER=gemini` en `.env`, **también la demostración envía el texto de la pregunta a Google** para
+buscar por significado. `make up` (todo en contenedores, web en :8080) usa la configuración de IA de su `.env`.
+
 ## Ingesta y pruebas con base de datos
 
 ```bash
@@ -55,6 +80,8 @@ Sin `DRTC_TEST_DATABASE_URL`, las pruebas usan testcontainers (necesitan que Doc
 hay ninguna base disponible, esas pruebas se omiten en local y **fallan en CI**.
 
 ## Puertos
+
+Si otro proyecto ocupa el 8000, use `DRTC_API_HOST_PORT=8010`.
 
 | Servicio | Puerto local | Variable |
 |---|---|---|

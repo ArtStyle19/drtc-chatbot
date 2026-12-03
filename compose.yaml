@@ -51,15 +51,37 @@ services:
         condition: service_completed_successfully
     profiles: ["app"]
 
+  # Prepares the search by words from the approved editions (free, no network). Safe to repeat: only the
+  # vectors of a passage whose TEXT changed are dropped.
+  index:
+    build: ./backend
+    command: ["drtc-retrieval", "index"]
+    environment: *backend-env
+    volumes:
+      - ./corpus:/srv/corpus:ro
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    profiles: ["app"]
+
   backend:
     build: ./backend
-    environment: *backend-env
+    # The AI settings and keys of your .env (see .env.example). Only the backend gets them; `environment`
+    # below wins over the file. Nothing is sent to a provider unless you configure one.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *backend-env
+      DRTC_LOG_JSON: "true" # the image's default, whatever the .env of local development says
+      DRTC_ANSWER_PROVIDER: ${DRTC_ANSWER_PROVIDER:-none}
+      DRTC_EMBEDDING_PROVIDER: ${DRTC_EMBEDDING_PROVIDER:-}
     volumes:
       - ./corpus:/srv/corpus:ro
     ports:
       - "127.0.0.1:${DRTC_API_HOST_PORT:-8000}:8000"
     depends_on:
-      ingest:
+      index:
         condition: service_completed_successfully
     profiles: ["app"]
 

@@ -5,10 +5,11 @@ to read. Revisit a DI library (e.g. dishka) only when this file becomes hard to 
 """
 
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
@@ -104,6 +105,12 @@ from drtc_chatbot.contexts.retrieval.application.ports import (
 from drtc_chatbot.contexts.retrieval.application.run_evaluation import RunEvaluation
 from drtc_chatbot.contexts.retrieval.application.search_passages import SearchPassages
 from drtc_chatbot.contexts.retrieval.application.vector_retriever import VectorRetriever
+from drtc_chatbot.contexts.retrieval.domain.pricing import (
+    estimate_cost_usd as estimate_embedding_cost,
+)
+from drtc_chatbot.contexts.retrieval.domain.pricing import (
+    estimate_tokens as estimate_embedding_tokens,
+)
 from drtc_chatbot.contexts.retrieval.infrastructure.evaluation_files import FileEvaluationStore
 from drtc_chatbot.contexts.retrieval.infrastructure.fake_embeddings import FakeEmbeddingProvider
 from drtc_chatbot.contexts.retrieval.infrastructure.gemini_embeddings import GeminiEmbeddingProvider
@@ -190,6 +197,22 @@ class GeneratorDescription:
     worst_case_cost_usd: float | None  # per question; None when the price is unknown
 
 
+class EvaluationFactory(Protocol):
+    def __call__(
+        self, generator: str, retrieval: str, *, cache: bool = False
+    ) -> RunAnswerEvaluation: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SearchSend:
+    """What searching by meaning sends out: the questions, to be turned into vectors."""
+
+    model: str
+    data_notice: str | None
+    tokens: int  # an upper bound
+    cost_usd: float | None
+
+
 @dataclass(frozen=True, slots=True)
 class AskSession:
     """A question to ask with ONE generator, and what must be shown before it receives any text."""
@@ -205,10 +228,12 @@ class ConsultationCliModule:
     datasets: GoldenCaseSource
     store: AnswersEvaluationStore
     clock: Clock
-    evaluation: Callable[[str, str, bool], RunAnswerEvaluation]  # (generator, retrieval, cache)
+    evaluation: EvaluationFactory
     describe: Callable[[str], GeneratorDescription | None]  # (generator) None if it cannot run
     attack_gate: Callable[[str, Actor, EvalCase], Awaitable[list[AttackOutcome]]]
     ask: Callable[[str], AskSession | None]  # (provider)
+    # None when searching by meaning sends nothing out (no provider, or an offline one).
+    search_send: Callable[[Sequence[str]], SearchSend | None]
     generators: tuple[str, ...] = field(default=("oracle", "extractive", "real"))
 
 
@@ -432,7 +457,7 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             return cached(real)
         return real
 
-    def evaluation(generator: str, retrieval: str, cache: bool) -> RunAnswerEvaluation:
+    def evaluation(generator: str, retrieval: str, *, cache: bool = False) -> RunAnswerEvaluation:
         return RunAnswerEvaluation(
             datasets,
             lambda case: evaluation_rig(
@@ -451,6 +476,17 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             ),
             actor,
             case,
+        )
+
+    def search_send(questions: Sequence[str]) -> SearchSend | None:
+        if embedding is None or not embedding.external:
+            return None
+        tokens = estimate_embedding_tokens(sum(len(question) for question in questions))
+        return SearchSend(
+            embedding.model,
+            embedding.data_notice,
+            tokens,
+            estimate_embedding_cost(tokens, embedding.model),
         )
 
     def describe(generator: str) -> GeneratorDescription | None:
@@ -507,6 +543,7 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             evaluation=evaluation,
             describe=describe,
             attack_gate=attack_gate,
+            search_send=search_send,
             ask=cli_ask,
         ),
         retrieval_cli=RetrievalCliModule(

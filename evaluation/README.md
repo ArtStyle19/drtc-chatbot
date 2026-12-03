@@ -31,8 +31,13 @@ confirmación**, y sin terminal y sin `--yes` no envía nada). `--report` escrib
 cd backend
 uv run drtc-consult eval --generator oracle --retrieval lexical --check-baseline   # la compuerta (sin red)
 uv run drtc-consult eval --generator adversarial                                    # los ataques (sin red)
-DRTC_ANSWER_PROVIDER=gemini uv run drtc-consult eval --generator real --limit 10 --cache --report
+DRTC_ANSWER_PROVIDER=gemini uv run drtc-consult eval --generator real --retrieval hybrid --cache --report --pause 5
 ```
+
+`--retrieval hybrid` también envía las preguntas al servicio de vectores y lo dice antes de pedir el sí.
+`--pause` evita que el plan gratuito rechace ráfagas; `--cache` permite reanudar sin repetir lo ya respondido
+(cada reenvío vuelve a pedir confirmación). El informe guarda la similitud de cada pregunta, con la que se calibra
+la abstención.
 
 Dos preguntas de `golden-v1` no se pueden leer hoy y la compuerta lo registra (`KNOWN_UNREADABLE`): **q-026**
 (su disposición tiene un párrafo sustituido sin aplicar, se excluye a propósito) y **q-036** (un anexo de 35.000

@@ -44,7 +44,7 @@ def test_none_builds_nothing_fake_builds_the_demo_and_each_real_provider_its_ada
     assert isinstance(gemini, ChatCompletionsAnswerGenerator) and (
         gemini.provider,
         gemini.model,
-    ) == ("gemini", "gemini-3.8-flash")
+    ) == ("gemini", "gemini-3.5-flash-lite")
     assert isinstance(openai, ChatCompletionsAnswerGenerator) and (
         openai.provider,
         openai.model,

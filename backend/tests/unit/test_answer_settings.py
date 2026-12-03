@@ -19,7 +19,7 @@ def test_the_defaults_answer_with_sources_only_and_pin_cheap_models() -> None:
     assert configured.answer_provider == "none"
     assert (configured.openai_answer_model, configured.gemini_answer_model) == (
         "gpt-6-luna",
-        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
     )
     assert configured.answer_reasoning_effort == "low"
     assert configured.answer_max_output_tokens == 16_000
@@ -131,3 +131,19 @@ def test_the_keys_never_show_in_repr_str_or_a_dump_with_the_answers_configured()
         assert key not in repr(configured)
         assert key not in str(configured)
         assert key not in configured.model_dump_json()
+
+
+def test_an_empty_variable_means_not_set_so_that_compose_can_pass_an_optional_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DRTC_EMBEDDING_PROVIDER", "")
+    monkeypatch.setenv("DRTC_OPENAI_API_KEY", "")
+    monkeypatch.setenv("DRTC_ANSWER_PROVIDER", "")
+
+    configured = settings()
+
+    assert (
+        configured.embedding_provider == "none"
+    )  # not an invalid literal, not "openai with an empty key"
+    assert configured.openai_api_key is None
+    assert configured.answer_provider == "none"

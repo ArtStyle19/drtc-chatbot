@@ -33,6 +33,7 @@ Reglas comunes a **todas** las rutas:
     {
       "id": "E1",
       "citation": "D.S. N.° 017-2009-MTC, art. 70",
+      "citation_formal": "Decreto Supremo N.° 017-2009-MTC, …, art. 70. Edición: … (edición no verificada frente a la fuente oficial). Fuente: …pdf, p. 41 del PDF.",
       "instrument_id": "ds-017-2009-mtc",
       "instrument_short_name": "RENAT (DS 017-2009-MTC)",
       "version_id": "ds-017-2009-mtc@2017-01",
@@ -66,7 +67,7 @@ Reglas comunes a **todas** las rutas:
     "disclaimer": "Herramienta orientativa: no constituye opinión legal oficial de la DRTC Puno."
   },
   "abstention": null,
-  "generator": { "provider": "gemini", "model": "gemini-3.8-flash", "demo": false }
+  "generator": { "provider": "gemini", "model": "gemini-3.5-flash-lite", "demo": false }
 }
 ```
 
@@ -74,6 +75,8 @@ Reglas comunes a **todas** las rutas:
   textual **ya validada** (subcadena normalizada del pasaje); `source_id` apunta a `sources[].id`. La interfaz muestra la **cita del servidor** (`sources[].citation`),
   nunca el identificador.
 - `answer.omitted_claims > 0` ⇒ respuesta **parcial**: la interfaz muestra «Se omitieron N afirmaciones que no se pudieron respaldar».
+- `sources[].citation` es la cita breve que se muestra; `sources[].citation_formal` es la que se copia a un documento (incluye la edición y su estado de verificación).
+- En `search_degraded` y `provider_failed`, y en el evento `sources`, se listan como mucho **8** disposiciones halladas (las que coincidieron).
 - `sources[].role`: `support` (respaldan la respuesta) o `related` (solo en degradación o fallo: **no** respaldan nada).
 
 **Abstención** (`outcome = "abstention"`, `answer = null`):
@@ -90,7 +93,7 @@ Reglas comunes a **todas** las rutas:
     "message": "Las tres normas cargadas (Ley 27181, RENAT y TUO de la Ley 27444) no tratan este tema. Puede buscar por referencia o reformular la pregunta.",
     "missing_information": null
   },
-  "generator": { "provider": "gemini", "model": "gemini-3.8-flash", "demo": false }
+  "generator": { "provider": "gemini", "model": "gemini-3.5-flash-lite", "demo": false }
 }
 ```
 
@@ -150,7 +153,7 @@ data: {"type":"answer","outcome":"answer", …el resto de la respuesta 200 de la
 drtc-consult ask "<pregunta>" [--provider openai|gemini|fake] [--json] [--yes]
 drtc-consult eval [--dataset golden-v1.jsonl|answers-behaviour.jsonl] [--generator oracle|adversarial|real]
                   [--retrieval lexical|hybrid] [--out evaluation/reports] [--check-baseline]
-                  [--write-baseline --reason "…"] [--limit N] [--cache] [--yes]
+                  [--write-baseline --reason "…"] [--limit N] [--cache] [--report] [--pause S] [--yes]
 ```
 
 - Todo lo que **envía texto a un proveedor externo** (`ask` y `eval --generator real`) muestra antes la **estimación** (tokens y costo, cota superior), el **aviso de datos** del proveedor

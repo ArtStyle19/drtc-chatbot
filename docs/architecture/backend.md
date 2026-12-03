@@ -38,10 +38,12 @@ Las reglas viven en `pyproject.toml` (`[tool.importlinter]`) y corren en `make a
 tests (`tests/architecture`) y en CI:
 
 1. Capas dentro de cada contexto (`presentation | infrastructure → application → domain`).
-2. Dominio sin frameworks (fastapi, starlette, pydantic, sqlalchemy, psycopg, httpx, yaml, structlog).
+2. Dominio sin frameworks (fastapi, starlette, pydantic, sqlalchemy, psycopg, httpx, yaml, structlog, openai).
 3. Aplicación sin frameworks de entrega ni persistencia.
 4. Contextos independientes entre sí, salvo a través de `api.py`.
 5. Ni los contextos ni el shared kernel dependen de `bootstrap` o `entrypoints`.
+6. El shared kernel no depende de ningún contexto.
+7. De `consultation`, solo la infraestructura alcanza otros contextos.
 
 ## Recorrido de una petición (corte de la spec 001)
 
@@ -101,6 +103,22 @@ En la spec 002 el adaptador se reemplaza por un repositorio PostgreSQL en `boots
 - El índice es **derivado y reconstruible** (ADR-0005): `retrieval_passages` (con `tsvector` generado),
   `retrieval_embeddings` (varios modelos conviven; vector sin dimensión fija; sin índice ANN) y
   `retrieval_accents` (vocabulario de tildes del corpus).
+
+## Consultas con respuesta (spec 005)
+
+| Ruta / comando | Caso de uso | Puertos → adaptadores |
+|---|---|---|
+| `POST /consultations` y `/consultations/stream` (SSE) | `AskQuestion` (`prepare` rechaza antes de abrir el flujo; `run` emite eventos y exactamente uno terminal) | `EvidenceRetriever` → `RetrievalEvidence` · `AnswerGenerator` → `ChatCompletionsAnswerGenerator` / `ExtractiveAnswerGenerator` · `MetricsSink` → `StructlogMetricsSink` |
+| `drtc-consult ask` | `AskQuestion` | igual que la aplicación |
+| `drtc-consult eval` | `RunAnswerEvaluation` | `GoldenCaseSource` → `EvaluationDatasets` · `AnswersEvaluationStore` → `AnswersReportFiles` |
+
+- El **dominio** (sin red) tiene lo que no puede fallar: validador de citas, normalizador de frases, anclaje de cifras,
+  redacción de datos personales, política de abstención y precios.
+- Solo `consultation.infrastructure` conoce otros contextos (contrato 7 de import-linter).
+- En una ruta SSE de FastAPI, una excepción antes del primer evento **no** se convierte en error HTTP: por eso la
+  validación y los topes corren en `prepare`, como dependencia, antes de abrir el flujo.
+- Apoyo para pruebas de navegador (base desechable, sin red): `python -m tests.support.demo_server` y
+  `python -m tests.support.capture_streams`.
 
 ## Patrones
 

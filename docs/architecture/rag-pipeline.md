@@ -1,23 +1,23 @@
 # Pipeline de recuperación y respuestas citadas (specs 004-005)
 
-Diseño objetivo; se implementará y ajustará con evidencia del golden set. Basado en las §6-7 de la
-arquitectura de referencia.
+**Implementado** (specs 004 y 005). Basado en las §6-7 de la arquitectura de referencia (diferencias: ADR-0010).
 
 ```mermaid
 flowchart TD
-  Q[Pregunta] --> A[Análisis de la consulta<br/>intención, referencias explícitas, reformulación autónoma]
-  A --> E1[Búsqueda exacta<br/>art. / numeral / norma]
-  A --> E2[Búsqueda textual<br/>tsvector español + unaccent]
-  A --> E3[Búsqueda vectorial<br/>pgvector]
-  E1 & E2 & E3 --> F[Fusión RRF]
-  F --> X[Expansión de contexto<br/>artículo padre, numerales, definiciones, excepciones]
-  X --> V[Filtro de vigencia<br/>estado de cada pasaje]
-  V --> P[Paquete de evidencias<br/>IDs E1..En generados por el backend]
-  P --> G[Generación estructurada<br/>OpenAI, salida JSON con esquema]
+  Q[Pregunta] --> R[Ocultar datos personales]
+  R --> E1[Referencia exacta] & E2[Palabras: tsvector español] & E3[Significado: pgvector]
+  E1 & E2 & E3 --> F[Referencia primero + fusión RRF, por unidad de lectura]
+  F --> P[Paquete de evidencias: unidades completas dentro del presupuesto, solo texto vigente, IDs E1..En del servidor]
+  P --> G1{¿Hay base para redactar?}
+  G1 -->|no| AB[Abstención con su causa]
+  G1 -->|sí| G[Redacción: JSON de esquema estricto]
   G --> C[CitationValidator]
-  C -->|respaldada| R[Respuesta con citas validadas]
-  C -->|sin respaldo| AB[Abstención o pedido de aclaración]
+  C -->|respaldada| V[Respuesta con citas validadas y frase de vigencia del servidor]
+  C -->|sin respaldo| AB
 ```
+
+Pendiente (**spec 006**): preguntas de seguimiento, análisis y reformulación de la consulta (`QueryAnalyzer`), resultado
+«aclaración». Pendiente de datos: reordenador (solo si la evaluación lo justifica).
 
 ## Decisiones clave
 
@@ -30,12 +30,13 @@ flowchart TD
    se reduce con el parámetro de dimensiones o se usa `halfvec`.
 4. **Reranker:** solo si la evaluación muestra que mejora la precisión de los primeros pasajes
    (no hay reranker de OpenAI; las opciones se evaluarán en su momento).
-5. **Generación estructurada:** el modelo recibe la pregunta, los pasajes y sus metadatos, y devuelve
-   JSON con `conclusion`, `legal_basis`, `analysis`, `exceptions_and_limits`, `claims[]` (cada una con
-   `evidence_ids` y cita textual opcional), `insufficient_evidence` y `clarifying_question`.
-6. **Validación determinista** en el dominio (`CitationValidator`): IDs existentes en el paquete, cita
-   textual que sea subcadena exacta (normalizando espacios) del pasaje, disposición aprobada y estado
-   de vigencia informado. Lo que no se valida no se muestra.
+5. **Generación estructurada:** el modelo recibe la pregunta (ya sin datos personales) y los pasajes delimitados, y
+   devuelve un JSON de **esquema estricto**: `outcome` (`answer` | `insufficient_evidence` | `out_of_scope`), `conclusion`,
+   `legal_basis`, `analysis`, `exceptions_and_limits` (afirmaciones con `kind` y citas `{evidence_id, quote}`) y
+   `missing_information`.
+6. **Validación determinista** en el dominio (`CitationValidator`): identificadores del paquete; frase literal (≥ 6
+   palabras, normalizando tipografía) en ESE pasaje; cifras y referencias legales presentes en lo citado; ninguna
+   afirmación de vigencia sin edición verificada. Una cita errónea descarta la afirmación entera.
 7. **Mostrar solo lo validado** ("validate-then-reveal"): por SSE se envían el progreso y las fuentes
    encontradas; la respuesta aparece cuando está validada.
 8. **Prompts versionados** como archivos; cada consulta registra proveedor, modelo, versión de prompt,
@@ -46,18 +47,16 @@ flowchart TD
     actuales; ese modo "contexto largo" se usará solo como referencia de evaluación, no en producción
     (costo, latencia, control de vigencia).
 
-## Puertos previstos (contexto `consultation`)
+## Puertos del contexto `consultation`
 
 ```python
-class QueryAnalyzer(Protocol):
-    async def analyze(self, question: str, history: Sequence[Turn]) -> QueryAnalysis: ...
+class EvidenceRetriever(Protocol):      # capa anticorrupción: usa retrieval.api y legal_corpus.api
+    async def retrieve(self, actor: Actor, question: str, *, max_units: int) -> RetrievedEvidence: ...
 
-class EvidenceRetriever(Protocol):
-    async def retrieve(self, analysis: QueryAnalysis) -> EvidencePack: ...
-
-class AnswerGenerator(Protocol):
-    async def generate(self, request: GenerationRequest) -> DraftAnswer: ...
+class AnswerGenerator(Protocol):        # OpenAI y Gemini (un adaptador), demostración, oráculo y adversario
+    async def generate(self, request: GenerationRequest) -> Generation: ...
 ```
 
-Los adaptadores OpenAI viven en `consultation/infrastructure/` y `retrieval/infrastructure/`; el modelo
-y los IDs de modelo vienen de la configuración (`DRTC_OPENAI_*`), nunca del código.
+Los modelos vienen de la configuración (`DRTC_OPENAI_ANSWER_MODEL`, `DRTC_GEMINI_ANSWER_MODEL`), nunca del código. El
+prompt es un archivo versionado (`consultation/infrastructure/prompts/answer.v1.md`). Evaluación: `drtc-consult eval`
+([evaluation/README.md](../../evaluation/README.md)).

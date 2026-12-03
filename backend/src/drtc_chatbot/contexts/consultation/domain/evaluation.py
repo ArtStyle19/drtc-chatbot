@@ -77,6 +77,9 @@ class CaseResult:
     tokens_out: int = 0
     cost_usd: float | None = None
     latency_ms: float = 0.0
+    # Cosine of the meaning search for this question: what the abstention threshold is calibrated with.
+    best_similarity: float | None = None
+    embedding_model: str | None = None
 
 
 def covers(cited: CitedProvision, expected: ExpectedProvision) -> bool:

@@ -81,8 +81,18 @@ make dev-frontend  # http://localhost:4200/consultas
 
 ```bash
 cd frontend && npm run lint && npm run format:check && npm run test:ci && npm run build && npx playwright test
-E2E_REAL_API=1 npx playwright test e2e/consultation.spec.ts   # con el backend y DRTC_ANSWER_PROVIDER=fake
+npx playwright test e2e/consultation.spec.ts                  # simulado, con capturas reales
 ```
+
+**Contra un backend real** (base de pruebas desechable, sin red; comprueba que las etapas llegan una a una):
+
+```bash
+make test-db && export DRTC_TEST_DATABASE_URL=…            # lo que imprime make test-db
+cd backend && uv run python -m tests.support.demo_server --port 8000 --delay 3   # 8010 + proxy propio si el 8000 está ocupado
+cd frontend && E2E_REAL_API=1 npx playwright test e2e/consultation.spec.ts
+```
+
+Si cambia el contrato de los eventos, regenerar las capturas: `cd backend && uv run python -m tests.support.capture_streams`.
 
 ## 7. Corrida real y revisión jurídica (desde S4 y S7)
 

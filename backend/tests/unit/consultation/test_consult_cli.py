@@ -73,13 +73,26 @@ class Clock:
         return datetime(2026, 11, 30, 12, tzinfo=UTC)
 
 
+@dataclass
+class Search:
+    tokens: int
+    model: str = "gemini-embedding-2"
+    data_notice: str | None = "Google puede usar y revisar lo que se envíe."
+    cost_usd: float | None = 0.0001
+
+
 class Module:
-    def __init__(self, *, external: bool = False, attacks_pass: bool = True) -> None:
+    def __init__(
+        self, *, external: bool = False, attacks_pass: bool = True, external_search: bool = False
+    ) -> None:
+        self.external_search, self.sent_for_search = external_search, 0
         self.source = Source([ANSWERABLE, UNANSWERABLE])
         self.datasets, self.store, self.clock = self.source, Store(), Clock()
         self._external, self._attacks_pass, self.evaluations = external, attacks_pass, 0
 
-    def evaluation(self, generator: str, retrieval: str, cache: bool, /) -> RunAnswerEvaluation:
+    def evaluation(
+        self, generator: str, retrieval: str, *, cache: bool = False
+    ) -> RunAnswerEvaluation:
         self.evaluations += 1
         return RunAnswerEvaluation(
             self.source, rigs, now=lambda: datetime(2026, 11, 30, tzinfo=UTC)
@@ -101,6 +114,12 @@ class Module:
             Outcome("honest_control", True, "answer"),
             Outcome("invented_id", self._attacks_pass, "x"),
         ]
+
+    def search_send(self, questions: Any, /) -> Search | None:
+        if not self.external_search:
+            return None
+        self.sent_for_search = len(questions)
+        return Search(tokens=len(questions) * 20)
 
     def ask(self, provider: str, /) -> Any:
         if provider == "none":
@@ -256,8 +275,7 @@ def test_ask_with_an_external_provider_shows_the_estimate_of_that_provider_and_s
     result = runner.invoke(app_for(module), ["ask", "¿Cuándo se cancela?", "--provider", "gemini"])
 
     assert (
-        result.exit_code == 2
-        and "Se enviarán 1 preguntas a gemini/gemini-3.8-flash" in result.output
+        result.exit_code == 2 and "Se enviará 1 pregunta a gemini/gemini-3.8-flash" in result.output
     )
     assert "Google puede usar y revisar" in result.output and "Nada se envió" in result.output
     assert "conclusion" not in result.output  # no answer: nothing was asked of the provider
@@ -271,3 +289,74 @@ def test_ask_without_a_generator_for_that_provider_says_so() -> None:
     result = runner.invoke(app_for(Module()), ["ask", "¿hola?", "--provider", "none"])
 
     assert result.exit_code == 1 and "no hay generador" in result.output
+
+
+# --------------------------------------------------------------- searching by meaning sends the questions out too
+@pytest.mark.spec("005-FR-042")
+def test_an_evaluation_that_searches_by_meaning_asks_before_sending_even_with_an_offline_generator() -> (
+    None
+):
+    module = Module(external_search=True)
+
+    result = runner.invoke(app_for(module), ["eval", "--retrieval", "hybrid"])
+
+    assert result.exit_code == 2  # no terminal, no --yes
+    assert (
+        "Para buscar por significado se enviarán 2 preguntas a gemini-embedding-2" in result.output
+    )
+    assert "Google puede usar y revisar" in result.output
+    assert "Nada se envió" in result.output
+    assert "golden-v1 · generador" not in result.output  # nothing ran
+
+    agreed = runner.invoke(app_for(module), ["eval", "--retrieval", "hybrid", "--yes"])
+    assert agreed.exit_code == 0 and "golden-v1 · generador oracle" in agreed.output
+
+
+@pytest.mark.spec("005-FR-042")
+def test_searching_by_words_sends_nothing_and_asks_nothing() -> None:
+    result = runner.invoke(
+        app_for(Module(external_search=True)), ["eval", "--retrieval", "lexical"]
+    )
+
+    assert result.exit_code == 0
+    assert "se enviarán" not in result.output.lower()
+
+
+@pytest.mark.spec("005-FR-042")
+def test_the_attacks_with_search_by_meaning_ask_before_sending_too() -> None:
+    result = runner.invoke(
+        app_for(Module(external_search=True)),
+        ["eval", "--generator", "adversarial", "--retrieval", "hybrid"],
+    )
+
+    assert result.exit_code == 2 and "Nada se envió" in result.output
+    assert "honest_control" not in result.output
+
+
+@pytest.mark.spec("005-FR-042")
+def test_ask_in_demo_mode_still_asks_when_the_search_would_send_the_question_out() -> None:
+    module = Module(external_search=True)
+
+    refused = runner.invoke(app_for(module), ["ask", "¿Cuándo se cancela?"])
+
+    assert (
+        refused.exit_code == 2
+        and "Para buscar por significado se enviará 1 pregunta" in refused.output
+    )
+    assert "conclusion" not in refused.output
+
+    agreed = runner.invoke(app_for(module), ["ask", "¿Cuándo se cancela?", "--yes"])
+    assert agreed.exit_code == 0 and "conclusion" in agreed.output
+
+
+@pytest.mark.spec("005-FR-042")
+def test_one_confirmation_covers_the_search_and_the_writing_and_shows_both() -> None:
+    result = runner.invoke(
+        app_for(Module(external=True, external_search=True)),
+        ["eval", "--generator", "real", "--retrieval", "hybrid"],
+    )
+
+    assert result.exit_code == 2
+    assert "Para buscar por significado" in result.output
+    assert "Se enviarán 2 preguntas a gemini/gemini-3.8-flash" in result.output
+    assert result.output.count("Nada se envió") == 1
