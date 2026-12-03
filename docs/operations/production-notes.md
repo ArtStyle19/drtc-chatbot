@@ -22,7 +22,8 @@ con el camino propuesto. Nada de esto se ha construido todavía. Detalle y orige
 | Topes de gasto y de peticiones | En **memoria, por proceso**: con N réplicas el tope real es N veces mayor | Tope de gasto en el proyecto del proveedor y `limit_req` en nginx; un almacén compartido sería otra spec |
 | Tope diario con concurrencia | El gasto se anota **al terminar** cada consulta: las que están en curso pueden superar el tope por el máximo de simultáneas (4) × costo por consulta | Reservar el peor caso al admitir, si el margen importa |
 | Proveedor caído | Cada consulta espera su tiempo límite y degrada a «solo fuentes» | Cortacircuitos (tras K fallos, degradar de inmediato) y proveedor alterno detrás del mismo puerto |
-| Plan gratuito saturado | `gemini-3.8-flash` respondió 503/429 en la primera corrida real | Proyecto de pago; el modelo se cambia con `DRTC_GEMINI_ANSWER_MODEL` |
+| Latencia | Medido en el plan gratuito: p50 9,6 s, **p95 21 s** (la meta es 15 s); la búsqueda del vector puede pasar de 3 s | Proyecto de pago; medir de nuevo. La consulta espera el vector 8 s (`DRTC_ANSWER_SEARCH_TIMEOUT_SECONDS`) |
+| Plan gratuito saturado | `gemini-3.8-flash` respondió 503/429; `flash-lite` tuvo 3 saturaciones en 61 | Proyecto de pago; el modelo se cambia con `DRTC_GEMINI_ANSWER_MODEL` |
 | Réplicas | La aplicación no guarda estado de consulta: escala en horizontal (los topes no) | Varias réplicas detrás del proxy |
 | Conexiones a la base | Pool por defecto; ninguna sesión queda abierta durante la llamada al modelo | `pool_size` configurable cuando haya carga real |
 | Cierre ordenado | `uvicorn` sin tiempo de gracia: un despliegue corta los flujos SSE abiertos | `--timeout-graceful-shutdown 30` |

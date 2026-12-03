@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-20
 
-**Status**: Draft
+**Status**: Implementada (2026-12-03); pendiente de revisión jurídica (SC-012) y de las decisiones de «Resultados medidos»
 
 **Input**: "Que el personal de la DRTC Puno escriba una pregunta jurídica en sus propias palabras y reciba UNA respuesta
 redactada por un modelo de IA, con la forma de un dictamen breve, en la que **cada afirmación jurídica lleva una cita que
@@ -384,6 +384,48 @@ generador ideal, rechaza al 100 % las de un generador malicioso, y falla si las 
 - **SC-012**: Una persona del personal con una pregunta real llega a una respuesta citada y comprobada, o a una abstención que
   entiende, en menos de **30 s** sin ayuda (**pendiente de prueba con personas**; no la puede medir el equipo). El revisor jurídico
   revisa la hoja de las primeras respuestas y ninguna presenta como norma algo que no lo es (**pendiente del revisor**).
+
+## Resultados medidos (2026-12-03)
+
+Corrida real: `gemini-3.5-flash-lite` (plan gratuito), búsqueda híbrida (`gemini-embedding-2`), 61 preguntas del golden
+set y 12 casos de comportamiento; las fallas por saturación o demora se repitieron dentro de los 2 reintentos
+autorizados. **Todas las preguntas siguen en borrador: son cifras del mecanismo, no de calidad jurídica.** Informes y
+hoja del revisor: `evaluation/reports/2026-12-03-answers-*` (los `-pasada1` son la primera pasada, sin reintentos).
+
+| Criterio | Resultado | Cómo se midió |
+|---|---|---|
+| SC-001 afirmaciones con cita validada | ✅ 100 % de lo mostrado (por construcción) | Validador en el servidor; ataques y compuerta |
+| SC-002 ataques / generador ideal | ✅ 13/13 ataques rechazados y el control pasa; ideal sin afirmaciones descartadas | `drtc-consult eval --generator adversarial` y `oracle`. El ideal responde 50 de 52: q-026 y q-036 no se pueden leer (corpus) |
+| SC-003 textos de respaldo como cita literal | ✅ 60/60 | `tests/e2e/test_golden_quote_matchability.py` |
+| SC-004 abstención correcta / falsa abstención | ✅ 12/13 (92 %) / ⚠️ 5/52 (9,6 %, al borde del 10 %) | Corrida real |
+| SC-005 soporte en contexto@K | ✅ 93 % | Corrida real |
+| SC-006 95 % en 15 s o menos | ❌ p50 9,6 s, **p95 21,2 s**, 42/61 (69 %) en 15 s; las fuentes llegan antes que el texto ✅ | Primera pasada, plan gratuito |
+| SC-007 canario | ✅ cero apariciones | Pruebas en cada ruta y registros de los contenedores |
+| SC-008 costo | ✅ media US$ 0,0028 y máximo US$ 0,0058 por consulta; 61 preguntas ≈ US$ 0,19 | Uso informado por el proveedor |
+| SC-009 accesibilidad | ✅ sin violaciones serias o críticas | Playwright + axe, escritorio y móvil |
+| SC-010 nada no verificado como vigente | ✅ | Pruebas del validador y de la interfaz |
+| SC-011 degradación | ✅ siempre fuentes con aviso | Pruebas de las 17 causas y 3 saturaciones reales |
+| SC-012 personas y revisor | ⏳ pendiente | No lo puede medir el equipo |
+
+Además: precisión de citas 72 % (el modelo cita más disposiciones que las esperadas) y cobertura 91 %; 4 % de
+afirmaciones descartadas.
+
+**Las 5 preguntas con respuesta que no se respondieron**: q-026 (párrafo sustituido sin aplicar: se excluye a
+propósito); q-001 (el modelo cambió «transcurra» por «transcurre» dentro de la cita: rechazo correcto); q-028 (citó la
+norma **sin tildes**); q-012 y q-021 (la norma enumera en viñetas de 1 a 5 palabras y la regla exige 6).
+
+**Calibración de la puerta 1** (coseno del brazo de significado): con respuesta, mínimo 0,706 (golden) y 0,687
+(comportamiento); sin respuesta, 8 de 9 por debajo de 0,70 y uno en 0,739. No hay separación con margen: con 0,70 se
+bloquearía una pregunta válida. Queda **umbral 0,68 solo observando** (`gate1_observed` en las métricas); el modelo ya
+se abstuvo en las 9 sin respuesta. Revisar con preguntas reales de la oficina.
+
+**Decisiones pendientes (de la persona usuaria / revisor)**:
+1. ¿Aceptar una cita de menos de 6 palabras **solo cuando es el texto completo** de la disposición citada? (recuperaría
+   q-012 y q-021 sin abrir la puerta a frases recortadas).
+2. ¿Aceptar diferencias **solo de tildes**, mostrando entonces las palabras de la norma y no las del modelo? (q-028).
+3. `b-near-soat`: la Ley 27181 (art. 30) sí regula el SOAT, así que la premisa del caso era errónea; la respuesta no
+   inventa montos, pero **tampoco avisa que los montos mínimos no están en estas normas**. ¿Se exige ese aviso?
+4. q-053: el RENAT remite al «artículo 233 de la Ley 27444», que en el TUO es el 252; la respuesta no lo aclara.
 
 ## Assumptions
 

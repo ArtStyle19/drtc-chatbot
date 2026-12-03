@@ -84,6 +84,8 @@ ignore = [
 "tests/e2e/test_consultation*.py" = ["PT018"]
 "tests/e2e/test_answers_gate.py" = ["PT018"]
 "tests/unit/test_answer_generators.py" = ["PT018", "E501"]
+# The wiring test looks inside the objects the composition root built: that is its point.
+"tests/unit/test_container_wiring.py" = ["SLF001"]
 "tests/integration/consultation/**/*.py" = ["PT018"]
 "tests/unit/consultation/**/*.py" = ["PT018", "PLC0415", "E501", "RUF001", "RUF002", "B008", "PLR0913", "PLR0917", "PLC0207", "SLF001", "FBT003"]
 "src/drtc_chatbot/contexts/retrieval/**/*.py" = ["E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "RUF001", "RUF002"]

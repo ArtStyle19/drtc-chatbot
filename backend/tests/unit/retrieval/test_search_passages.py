@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 
 import pytest
+import structlog
 
 from drtc_chatbot.contexts.retrieval.application.dto import SearchMode, SearchResponse
 from drtc_chatbot.contexts.retrieval.application.lookup_reference import LookupReference
@@ -416,6 +417,32 @@ async def test_a_provider_that_is_too_slow_is_a_degradation_within_the_time_limi
     assert asyncio.get_running_loop().time() - started < 1.0  # it did not wait for the provider
     assert response.degraded == ("vector_unavailable",)
     assert units(response) == [(LEY, "articulo:1")]
+
+
+@pytest.mark.spec("004-FR-008")
+async def test_a_degradation_logs_why_and_never_what_was_searched() -> None:
+    class Down(FakeEmbeddingProvider):
+        async def embed(
+            self,
+            texts: Sequence[str],
+            *,
+            purpose: EmbeddingPurpose = EmbeddingPurpose.DOCUMENT,
+            timeout_seconds: float | None = None,
+        ) -> EmbeddingBatch:
+            raise EmbeddingUnavailableError(f"{texts[0]} QZXCANARY")
+
+    structlog.reset_defaults()
+    with structlog.testing.capture_logs() as logs:
+        await run(search_with(ScriptedIndex(lexical=[hit(LEY, "articulo:1")]), Down()), "QZXCANARY")
+
+    assert logs == [
+        {
+            "event": "search_vector_unavailable",
+            "error_type": "EmbeddingUnavailableError",
+            "log_level": "warning",
+        }
+    ]
+    assert "QZXCANARY" not in repr(logs)
 
 
 async def test_a_provider_that_works_but_has_no_vectors_yet_is_reported_as_not_indexed() -> None:

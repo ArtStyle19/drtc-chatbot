@@ -358,18 +358,23 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
     embedding = build_embedding_provider(settings)
     if embedding is not None and remember_queries:
         embedding = QueryCachingEmbeddingProvider(embedding)
-    search = SearchPassages(
-        lookup,
-        passage_index,
-        LegalCorpusEditions(ListApprovedEditions(catalog, reading)),
-        embedding,
-        rrf_k=settings.search_rrf_k,
-        vector_weight=settings.search_vector_weight,
-        arm_top_n=settings.search_arm_top_n,
-        vector_timeout_seconds=settings.search_vector_timeout_seconds,
-    )
+
+    def search_use_case(vector_timeout_seconds: float) -> SearchPassages:
+        return SearchPassages(
+            lookup,
+            passage_index,
+            LegalCorpusEditions(ListApprovedEditions(catalog, reading)),
+            embedding,
+            rrf_k=settings.search_rrf_k,
+            vector_weight=settings.search_vector_weight,
+            arm_top_n=settings.search_arm_top_n,
+            vector_timeout_seconds=vector_timeout_seconds,
+        )
+
+    search = search_use_case(settings.search_vector_timeout_seconds)  # the search page
+    consultation_search = search_use_case(settings.answer_search_timeout_seconds)
     ask_question = AskQuestion(
-        retriever=RetrievalEvidence(search, GetReadingUnit(reading)),
+        retriever=RetrievalEvidence(consultation_search, GetReadingUnit(reading)),
         generator=build_answer_generator(settings),
         limits=ConsultationLimits(
             LimitSettings(
@@ -410,7 +415,7 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
         attack: Attack | None = None,
     ) -> EvaluationRig:
         mode = SearchMode.LEXICAL if retrieval == "lexical" else SearchMode.HYBRID
-        evidence = RetrievalEvidence(search, GetReadingUnit(reading), mode=mode)
+        evidence = RetrievalEvidence(consultation_search, GetReadingUnit(reading), mode=mode)
         retriever = (
             ExpectedUnitsInjector(
                 evidence, GetReadingUnit(reading), [(e.version_id, e.path) for e in case.expected]
@@ -502,7 +507,7 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
         if chosen is None:
             return None
         ask = AskQuestion(
-            retriever=RetrievalEvidence(search, GetReadingUnit(reading)),
+            retriever=RetrievalEvidence(consultation_search, GetReadingUnit(reading)),
             generator=chosen,
             limits=ConsultationLimits(_EVALUATION_LIMITS, monotonic=time.monotonic),
             policy=AbstentionPolicy(),

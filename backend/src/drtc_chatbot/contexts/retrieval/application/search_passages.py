@@ -16,6 +16,8 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
+import structlog
+
 from drtc_chatbot.contexts.retrieval.application.dto import (
     DEGRADED_VECTOR_NOT_INDEXED,
     DEGRADED_VECTOR_UNAVAILABLE,
@@ -41,6 +43,8 @@ from drtc_chatbot.contexts.retrieval.domain.fusion import reciprocal_rank_fusion
 from drtc_chatbot.contexts.retrieval.domain.query import validate_query
 from drtc_chatbot.shared_kernel.application import Actor
 from drtc_chatbot.shared_kernel.domain import InvariantViolationError
+
+logger = structlog.get_logger(__name__)
 
 ARM_TOP_N = 50
 # Fusion defaults, chosen with the golden set (evaluation/reports/2026-11-19-fusion-tuning.md): the meaning
@@ -191,7 +195,9 @@ class SearchPassages:
                 ),
                 timeout=self._timeout + GRACE_SECONDS,
             )
-        except EmbeddingUnavailableError, TimeoutError:
+        except (EmbeddingUnavailableError, TimeoutError) as error:
+            # Why it degraded, never what was searched: only the kind of error (constitution VI).
+            logger.warning("search_vector_unavailable", error_type=type(error).__name__)
             return None, (DEGRADED_VECTOR_UNAVAILABLE,)
         return batch.vectors[0], ()
 

@@ -19,7 +19,7 @@ crea uno nuevo que lo sustituye y se actualiza el estado del anterior.
 | [0012](0012-pypdfium2-for-pdf-extraction.md) | pypdfium2 para la extracción de texto de los PDF | Aceptada |
 | [0013](0013-reader-pdfjs-folio-and-reference-lookup.md) | Lector: visor pdf.js (Folio), la URL como estado y búsqueda por referencia determinista | Aceptada |
 | [0014](0014-hybrid-search-and-evaluation.md) | Búsqueda por contenido híbrida (referencia + palabras + significado + RRF), con la evaluación primero | Aceptada |
-| [0015](0015-cited-answers-validation-and-providers.md) | Respuestas con citas validadas por el servidor, o abstención | Propuesta |
+| [0015](0015-cited-answers-validation-and-providers.md) | Respuestas con citas validadas por el servidor, o abstención | Aceptada |
 
 ## Plantilla
 

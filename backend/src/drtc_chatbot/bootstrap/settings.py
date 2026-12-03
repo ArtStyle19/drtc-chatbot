@@ -94,6 +94,9 @@ class Settings(BaseSettings):
         default=16_000, ge=1_000
     )  # includes the model's reasoning
     answer_timeout_seconds: float = Field(default=40.0, gt=0)  # one call to the provider
+    # How long a consultation waits for the question's vector before degrading. Longer than the
+    # search page (3 s): the person already waits for the answer, and degrading means no answer.
+    answer_search_timeout_seconds: float = Field(default=8.0, gt=0)
     consultation_total_timeout_seconds: float = Field(default=60.0, gt=0)  # the whole consultation
     answer_evidence_max_chars: int = Field(default=24_000, ge=1_000)
     # Safety nets IN MEMORY, PER PROCESS (several processes: each has its own, research R19).
@@ -102,11 +105,14 @@ class Settings(BaseSettings):
     answer_global_rate_per_minute: int = Field(default=30, ge=1)
     answer_max_cost_per_query_usd: float = Field(default=0.10, gt=0)
     answer_daily_cost_cap_usd: float = Field(default=5.0, gt=0)
-    # Abstention gate 1 (research R7): a threshold belongs to ONE embedding model; it only
-    # observes until `abstention_enforce` is switched on after calibrating it.
-    # `abstention_enforce` is switched on after calibrating it with the golden set.
+    # Abstention gate 1 (research R7): a threshold belongs to ONE embedding model and it only
+    # observes until `abstention_enforce` is switched on.
     abstention_enforce: bool = False
-    abstention_min_similarity_by_model: dict[str, float] = Field(default_factory=dict)
+    # Calibrated 2026-12-03 with 61 golden and 12 behaviour questions (spec.md): at 0.68 no
+    # question with an answer falls below and 5 of the 9 without one do. The margin is tiny.
+    abstention_min_similarity_by_model: dict[str, float] = Field(
+        default_factory=lambda: {"gemini-embedding-2": 0.68}
+    )
     # In production an external provider receives text: the operator acknowledges its policy.
     ai_data_policy_accepted: bool = False
 

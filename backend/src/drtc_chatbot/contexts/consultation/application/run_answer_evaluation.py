@@ -120,6 +120,7 @@ async def run_case(rig: EvaluationRig, actor: Actor, case: EvalCase) -> CaseDeta
         "failure": metrics.failure if metrics else None,
         "claims_validated": metrics.claims_validated if metrics else 0,
         "claims_dropped": sum(metrics.claims_dropped.values()) if metrics else 0,
+        "drop_reasons": dict(metrics.claims_dropped) if metrics else {},
         "tokens_in": (metrics.tokens_in or 0) if metrics else 0,
         "tokens_out": (metrics.tokens_out or 0) if metrics else 0,
         "cost_usd": metrics.cost_usd if metrics else None,

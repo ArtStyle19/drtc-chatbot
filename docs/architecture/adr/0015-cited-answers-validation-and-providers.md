@@ -1,6 +1,6 @@
 # 0015. Respuestas con citas validadas por el servidor, o abstención
 
-- Estado: propuesta (pasa a aceptada con la corrida real completa y la calibración de la abstención)
+- Estado: aceptada (2026-12-03, con la corrida real completa y la calibración; ver «Resultados medidos»)
 - Fecha: 2026-12-03
 - Decisores: líder del proyecto (spec 005)
 
@@ -59,11 +59,16 @@ qué se guarda.
   [production-notes](../../operations/production-notes.md).
 - (−) Sin historial: cada pregunta se responde sola (las de seguimiento son la spec 006).
 
-## Resultados medidos (parciales)
+## Resultados medidos
 
-- Generador ideal con búsqueda por palabras: 50 de 52 preguntas con respuesta se pueden leer (q-026 y q-036 no,
-  por problemas del corpus), 0 afirmaciones descartadas, 14 de 14 comprobaciones de ataque.
-- Primera corrida real (10 preguntas, `gemini-3.5-flash-lite`, búsqueda por palabras): 7 de 9 respondidas, 0
-  afirmaciones descartadas, la pregunta sin respuesta se abstuvo, ≈ US$ 0,02. `gemini-3.8-flash` no respondió en el
-  plan gratuito (503/429).
+Detalle y criterio por criterio: [spec 005, «Resultados medidos»](../../../specs/005-cited-answers/spec.md).
+
+- Sin red: 13 de 13 ataques rechazados y el control pasa; generador ideal sin afirmaciones descartadas (50 de 52
+  preguntas se pueden leer; q-026 y q-036 no, por el corpus).
+- Corrida real (`gemini-3.5-flash-lite`, plan gratuito, híbrida): 47 de 52 respondidas, 9 de 9 abstenciones correctas,
+  4 % de afirmaciones descartadas, ≈ US$ 0,003 por consulta. **Latencia p95 de 21 s**: no cumple los 15 s en el plan
+  gratuito. `gemini-3.8-flash` no respondió (503/429).
+- La validación hizo su trabajo (rechazó una cita con un verbo cambiado) y mostró dos asperezas: viñetas de menos de 6
+  palabras y citas sin tildes (decisiones abiertas en la spec).
+- La similitud **no separa** con margen las preguntas sin respuesta: la puerta 1 queda observando (0,68).
 - Las 61 preguntas siguen en borrador: estas cifras demuestran el mecanismo, **no la calidad jurídica**.

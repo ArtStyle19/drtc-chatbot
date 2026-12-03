@@ -288,3 +288,30 @@ async def test_other_failures_do_not_stop_the_run_and_without_a_limit_it_never_s
 
     assert (len(sent), cut_answers.stopped_because, cut_answers.not_run) == (10, None, 0)
     assert len(unlimited) == 10 and whole.stopped_because is None
+
+
+@pytest.mark.spec("005-FR-039")
+async def test_each_case_says_why_its_claims_were_dropped() -> None:
+    from drtc_chatbot.contexts.consultation.domain.answer import Citation, Claim, ClaimKind
+
+    bad = Claim("Se cancela siempre.", ClaimKind.RULE, (Citation("E99", None),))
+
+    def factory(case: EvalCase) -> EvaluationRig:
+        packs, sink = RecordingPackBuilder(max_chars=24_000), CollectingSink()
+        ask = AskQuestion(
+            retriever=SpyRetriever(),
+            generator=SpyGenerator(draft=DraftAnswer(Outcome.ANSWER, conclusion=(bad,))),
+            pack_builder=packs,
+            metrics=sink,
+            policy=AbstentionPolicy(),
+            limits=ConsultationLimits(
+                LimitSettings(4, 100, 100, 0.10, 5.0), monotonic=Ticker(), today=lambda: "d"
+            ),
+        )
+        return EvaluationRig(ask, packs, sink)
+
+    report = await RunAnswerEvaluation(Source([ANSWERABLE]), factory).execute(
+        ACTOR, "golden-v1", generator="real", retrieval="lexical", real_model=True
+    )
+
+    assert report.details[0].result.drop_reasons == {"unknown_evidence_id": 1}

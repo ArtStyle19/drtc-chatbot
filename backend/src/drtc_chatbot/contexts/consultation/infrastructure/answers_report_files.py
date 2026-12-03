@@ -165,6 +165,11 @@ class AnswersReportFiles:
             lines += [f"> Texto de respaldo esperado: «{text}»", ""]
         if detail.answer_lines:
             lines += ["**Respuesta**", ""] + [f"- {line}" for line in detail.answer_lines] + [""]
+        if result.drop_reasons:
+            reasons = ", ".join(
+                f"{name} × {count}" for name, count in sorted(result.drop_reasons.items())
+            )
+            lines += [f"Afirmaciones descartadas por el validador: {reasons}.", ""]
         if result.omitted_claims:
             lines += [
                 f"Se omitieron {result.omitted_claims} afirmaciones que no se pudieron respaldar.",

@@ -34,7 +34,9 @@ def test_the_defaults_answer_with_sources_only_and_pin_cheap_models() -> None:
         5.0,
     )
     assert configured.abstention_enforce is False
-    assert configured.abstention_min_similarity_by_model == {}
+    assert configured.abstention_min_similarity_by_model == {
+        "gemini-embedding-2": 0.68
+    }  # calibrated, observing
     assert configured.ai_data_policy_accepted is False
 
 

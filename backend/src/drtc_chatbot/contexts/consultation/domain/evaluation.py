@@ -7,7 +7,7 @@ the approved ones apart, and nobody should read a draft figure as legal quality.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from drtc_chatbot.contexts.consultation.domain.quote import contains
 
@@ -67,6 +67,7 @@ class CaseResult:
     cited: tuple[CitedProvision, ...] = ()
     claims_validated: int = 0
     claims_dropped: int = 0
+    drop_reasons: Mapping[str, int] = field(default_factory=dict)  # DropReason code -> how many
     omitted_claims: int = 0
     supporting_found: int | None = (
         None  # of the expected supporting texts, how many were in the pack

@@ -38,3 +38,15 @@ async def test_an_external_search_by_meaning_is_described_before_anything_is_sen
     assert send.cost_usd > 0
     assert "Google puede usar" in (send.data_notice or "")
     await container.aclose()
+
+
+async def test_a_consultation_waits_longer_for_the_vector_than_the_search_page() -> None:
+    container = build_container(make_settings(embedding_provider="fake"))
+
+    page = container.retrieval.search_passages
+    consultation = container.consultation.ask_question._retriever._search  # type: ignore[attr-defined]
+
+    assert page._timeout == 3.0
+    assert consultation._timeout == 8.0
+    assert consultation is not page
+    await container.aclose()
