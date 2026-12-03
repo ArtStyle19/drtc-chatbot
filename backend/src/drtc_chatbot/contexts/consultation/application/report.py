@@ -24,6 +24,9 @@ class AnswersReport:
     metrics_approved: dict[str, Any]  # the same figures over approved questions only
     approved_questions: int
     details: tuple[CaseDetail, ...] = field(default=())
+    # Set when the run gave up because the provider kept refusing: the code, and how many cases were not sent.
+    stopped_because: str | None = None
+    not_run: int = 0
 
     @property
     def draft_notice(self) -> str:

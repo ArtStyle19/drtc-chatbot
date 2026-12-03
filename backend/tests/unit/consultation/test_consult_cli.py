@@ -12,16 +12,21 @@ from typer.testing import CliRunner
 
 from drtc_chatbot.contexts.consultation.application.report import AnswersReport
 from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import RunAnswerEvaluation
+from drtc_chatbot.contexts.consultation.domain.errors import GenerationFailure
+from drtc_chatbot.contexts.consultation.domain.evaluation import EvalCase
 from drtc_chatbot.contexts.consultation.presentation.cli.app import build_app
 from drtc_chatbot.shared_kernel.domain import InvariantViolationError
 from tests.unit.consultation.test_run_answer_evaluation import (
     ANSWERABLE,
+    ANSWERABLE_AGAIN,
     UNANSWERABLE,
     Source,
+    failing_rigs,
     rigs,
 )
 
 runner = CliRunner()
+ANSWERABLE_THIRD = EvalCase("q-8", "¿Cuándo se cancela otra vez?", "golden", "draft", True)
 
 
 @dataclass
@@ -360,3 +365,29 @@ def test_one_confirmation_covers_the_search_and_the_writing_and_shows_both() -> 
     assert "Para buscar por significado" in result.output
     assert "Se enviarán 2 preguntas a gemini/gemini-3.8-flash" in result.output
     assert result.output.count("Nada se envió") == 1
+
+
+class RefusingModule(Module):
+    """A provider whose quota is used up: every question is refused."""
+
+    def evaluation(
+        self, generator: str, retrieval: str, *, cache: bool = False
+    ) -> RunAnswerEvaluation:
+        self.source.cases = [ANSWERABLE, ANSWERABLE_AGAIN, ANSWERABLE_THIRD, UNANSWERABLE]
+        return RunAnswerEvaluation(
+            self.source,
+            failing_rigs(GenerationFailure.QUOTA_EXHAUSTED, []),
+            now=lambda: datetime(2026, 11, 30, tzinfo=UTC),
+        )
+
+
+@pytest.mark.spec("005-FR-042")
+def test_a_real_run_that_is_being_refused_stops_says_so_and_exits_with_its_own_code() -> None:
+    module = RefusingModule(external=True)
+
+    result = runner.invoke(app_for(module), ["eval", "--generator", "real", "--yes", "--report"])
+
+    assert result.exit_code == 3
+    assert "Se detuvo tras 3 rechazos seguidos (quota_exhausted)" in result.output
+    assert "quedaron 1 preguntas SIN enviar" in result.output
+    assert module.store.reports[0].not_run == 1  # the report of what did run is still written

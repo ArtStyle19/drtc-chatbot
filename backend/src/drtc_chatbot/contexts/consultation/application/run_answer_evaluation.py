@@ -45,6 +45,28 @@ _SECTION_TITLES = {
 }
 
 
+# Refusals that sending the next question will not fix: no point (and no right) to keep sending.
+_REFUSALS = frozenset(
+    {
+        "rate_limited",
+        "quota_exhausted",
+        "key_invalid",
+        "forbidden",
+        "model_unknown",
+        "search_degraded",
+    }
+)
+
+
+def refusal_of(result: CaseResult, *, retrieval: str) -> str | None:
+    if result.failure in _REFUSALS:
+        return result.failure
+    # In a hybrid run a degraded search means the embeddings provider refused the question.
+    if retrieval == "hybrid" and result.abstention_reason == "search_degraded":
+        return "search_degraded"
+    return None
+
+
 class RecordingPackBuilder(EvidencePackBuilder):
     """Remembers the last pack it built: the evaluation needs to see what the model read."""
 
@@ -187,6 +209,7 @@ class RunAnswerEvaluation:
         limit: int | None = None,
         confirm: Callable[[Sequence[EvalCase]], Awaitable[bool]] | None = None,
         pause_seconds: float = 0.0,
+        give_up_after: int | None = None,
     ) -> AnswersReport:
         cases = list(self._source.load(dataset))
         if limit is not None:
@@ -194,10 +217,19 @@ class RunAnswerEvaluation:
         if confirm is not None and not await confirm(cases):
             raise ConfirmationDeclinedError
         details: list[CaseDetail] = []
+        refused_in_a_row, stopped_because = 0, None
         for case in cases:
             if details and pause_seconds > 0:  # a free tier refuses a burst of requests
                 await self._sleep(pause_seconds)
-            details.append(await run_case(self._rigs(case), actor, case))
+            detail = await run_case(self._rigs(case), actor, case)
+            details.append(detail)
+            refusal = refusal_of(detail.result, retrieval=retrieval)
+            refused_in_a_row = refused_in_a_row + 1 if refusal else 0
+            if give_up_after is not None and refused_in_a_row >= give_up_after:
+                stopped_because = refusal
+                break
+        not_run = len(cases) - len(details)
+        cases = cases[: len(details)]
         results = {d.result.case_id: d.result for d in details}
         approved = [c for c in cases if c.review_status == "approved"]
         return AnswersReport(
@@ -209,6 +241,8 @@ class RunAnswerEvaluation:
             metrics_approved=compute_metrics(approved, results, real_model=real_model),
             approved_questions=len(approved),
             details=tuple(details),
+            stopped_because=stopped_because,
+            not_run=not_run,
         )
 
 

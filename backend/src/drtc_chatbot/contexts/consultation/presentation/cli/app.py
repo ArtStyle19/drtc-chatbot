@@ -43,6 +43,8 @@ ACTOR = Actor("cli", ActorKind.SERVICE)
 GENERATORS = ("oracle", "extractive", "adversarial", "real")
 RETRIEVALS = ("lexical", "hybrid")
 _SMALLEST_SHOWN = 0.0001  # a cost below this is not worth four zeros
+_GIVE_UP_AFTER = 3  # real runs stop after this many refusals in a row: nothing more is sent
+_STOPPED_EXIT_CODE = 3
 _LABELS = {
     "validated_rate": "preguntas con respuesta que se respondieron",
     "false_abstention_rate": "falsa abstención",
@@ -384,10 +386,18 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
                 result = await module.evaluation(generator, retrieval, cache=cache).execute(
                     ACTOR, dataset, generator=label, retrieval=retrieval,
                     real_model=generator == "real", limit=limit, confirm=confirm, pause_seconds=pause,
+                    give_up_after=_GIVE_UP_AFTER if generator == "real" else None,
                 )  # fmt: skip
             except ConfirmationDeclinedError:
                 return 1
             _print_metrics(result)
+            if result.stopped_because:
+                typer.secho(
+                    f"Se detuvo tras {_GIVE_UP_AFTER} rechazos seguidos ({result.stopped_because}): "
+                    f"quedaron {result.not_run} preguntas SIN enviar.",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
             if report:
                 json_path, md_path = module.store.write_report(result)
                 typer.echo(f"Informe: {json_path} y la hoja del revisor {md_path}")
@@ -419,7 +429,7 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
                         )
                     return 1
                 typer.secho("Sin empeoramientos respecto de la línea base.", fg=typer.colors.GREEN)
-            return 0
+            return _STOPPED_EXIT_CODE if result.stopped_because else 0
 
         code = run(action)
         if code:

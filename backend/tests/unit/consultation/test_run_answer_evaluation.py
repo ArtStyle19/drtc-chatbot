@@ -15,6 +15,10 @@ from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import
 )
 from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy
 from drtc_chatbot.contexts.consultation.domain.answer import DraftAnswer, Outcome
+from drtc_chatbot.contexts.consultation.domain.errors import (
+    GenerationFailure,
+    GenerationUnavailableError,
+)
 from drtc_chatbot.contexts.consultation.domain.evaluation import EvalCase, ExpectedProvision
 from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
     OracleAnswerGenerator,
@@ -212,3 +216,75 @@ async def test_a_pause_between_questions_keeps_a_free_tier_from_refusing_them() 
     )
 
     assert waited == [4.0, 4.0]  # between questions, not before the first nor after the last
+
+
+# ----------------------------------------------------------------------------- stop when the provider refuses
+def failing_rigs(failure: GenerationFailure, sent: list[str]):  # type: ignore[no-untyped-def]
+    def factory(case: EvalCase) -> EvaluationRig:
+        rig = rigs(case)
+        generator = SpyGenerator(error=GenerationUnavailableError(failure))
+        sent.append(case.id)
+        packs, sink = RecordingPackBuilder(max_chars=24_000), CollectingSink()
+        ask = AskQuestion(
+            retriever=SpyRetriever(),
+            generator=generator,
+            pack_builder=packs,
+            metrics=sink,
+            limits=ConsultationLimits(
+                LimitSettings(4, 10_000, 10_000, 0.10, 5.0), monotonic=Ticker(), today=lambda: "d"
+            ),
+            policy=AbstentionPolicy(),
+        )
+        del rig
+        return EvaluationRig(ask, packs, sink)
+
+    return factory
+
+
+MANY = [EvalCase(f"q-{n}", f"¿pregunta {n}?", "golden", "draft", True) for n in range(1, 11)]
+
+
+@pytest.mark.spec("005-FR-042")
+@pytest.mark.parametrize(
+    "failure",
+    [
+        GenerationFailure.RATE_LIMITED,
+        GenerationFailure.QUOTA_EXHAUSTED,
+        GenerationFailure.KEY_INVALID,
+    ],
+)
+async def test_after_three_refusals_in_a_row_nothing_else_is_sent(
+    failure: GenerationFailure,
+) -> None:
+    sent: list[str] = []
+    evaluation = RunAnswerEvaluation(Source(MANY), failing_rigs(failure, sent))
+
+    report = await evaluation.execute(
+        ACTOR, "golden-v1", generator="real", retrieval="lexical", real_model=True, give_up_after=3
+    )
+
+    assert sent == ["q-1", "q-2", "q-3"]
+    assert report.stopped_because == failure.value
+    assert report.not_run == 7
+    assert (
+        report.metrics["questions"] == 3
+    )  # the figures are over what was run, never over what was not
+
+
+async def test_other_failures_do_not_stop_the_run_and_without_a_limit_it_never_stops() -> None:
+    sent: list[str] = []
+    evaluation = RunAnswerEvaluation(Source(MANY), failing_rigs(GenerationFailure.TRUNCATED, sent))
+    cut_answers = await evaluation.execute(
+        ACTOR, "golden-v1", generator="real", retrieval="lexical", real_model=True, give_up_after=3
+    )
+
+    unlimited: list[str] = []
+    evaluation = RunAnswerEvaluation(
+        Source(MANY), failing_rigs(GenerationFailure.RATE_LIMITED, unlimited)
+    )
+    whole = await evaluation.execute(
+        ACTOR, "golden-v1", generator="real", retrieval="lexical", real_model=True
+    )
+
+    assert (len(sent), cut_answers.stopped_because, cut_answers.not_run) == (10, None, 0)
+    assert len(unlimited) == 10 and whole.stopped_because is None

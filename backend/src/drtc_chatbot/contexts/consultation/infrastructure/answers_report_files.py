@@ -103,6 +103,8 @@ class AnswersReportFiles:
             "generator": report.generator,
             "retrieval": report.retrieval,
             "approved_questions": report.approved_questions,
+            "stopped_because": report.stopped_because,
+            "not_run": report.not_run,
             "metrics": report.metrics,
             "metrics_approved": report.metrics_approved,
             "cases": [
@@ -118,6 +120,14 @@ class AnswersReportFiles:
             "",
             f"> {report.draft_notice}",
             "",
+            *(
+                [
+                    f"> **Corrida incompleta**: se detuvo (`{report.stopped_because}`); {report.not_run} sin enviar.",
+                    "",
+                ]
+                if report.stopped_because
+                else []
+            ),
             f"- Generador: `{report.generator}` · recuperación: `{report.retrieval}` · {report.generated_at}",
             "",
             "## Cifras",
