@@ -17,7 +17,7 @@ frontend/src/
     │   ├── http/         interceptores (base URL, X-Session-Id), problem details
     │   └── session/      identificador anónimo del navegador
     ├── layout/           marco de la aplicación (cabecera, navegación, avisos), 404
-    ├── shared/ui/        componentes de diseño reutilizables (ValiditySeal, …)
+    ├── shared/ui/        componentes de diseño reutilizables (ValiditySeal, CiteButton)
     ├── features/
     │   ├── library/      Biblioteca normativa
     │   │   ├── data-access/   LibraryApi + LibraryStore (NgRx SignalStore)
@@ -28,12 +28,15 @@ frontend/src/
     │   │   │                  outline-labels, provision-labels) · pdf/ (puerto PdfLoader + adaptador pdf.js)
     │   │   ├── feature/       ReaderPage (URL → store, foco, scroll, título del documento)
     │   │   └── ui/            OutlineTree · ContainerView · EditionHeader · ProvisionNode (recursivo)
-    │   │                      · CiteButton · Folio
+    │   │                      · Folio
     │   ├── lookup/       Búsqueda por referencia (spec 003)
-    │   ├── search/       «Buscar en el texto»: búsqueda por contenido (spec 004)
     │   │   ├── data-access/   LookupApi + LookupStore (debounce, cancela la petición anterior)
     │   │   └── feature/       ReferenceSearch (combobox, vive en el encabezado de la aplicación)
-    │   └── chat/         Consultas (spec 005; hoy marcador de posición)
+    │   ├── search/       «Buscar en el texto»: búsqueda por contenido (spec 004)
+    │   └── consultation/ Consultas: respuestas citadas o abstención (spec 005)
+    │       ├── data-access/   ConsultationApi (SSE sobre HttpClient) · SseParser (puro) · ConsultationStore
+    │       ├── feature/       ConsultationPage (pregunta, aviso de privacidad, etapas, resultado)
+    │       └── ui/            StageProgress · AnswerCard · CitationChip · AbstentionNotice · SourcesList
     ├── shared/util/      instrument-labels (referencia de una norma, texto de la aprobación)
     └── testing/          fixtures y dobles (reader-fixtures, FakePdfLoader)
 ```
@@ -156,3 +159,21 @@ búfer). Verificado con la compilación de producción tras el nginx real (`206`
 | E2E de la búsqueda | Playwright + axe | `e2e/search.spec.ts`: respuestas capturadas de la API real (`e2e/fixtures/search.ts`), WCAG 2.2 AA en resultados, vacío, error, degradado y sin texto, en escritorio y móvil; bloque «Contra el backend real» |
 | End-to-end + accesibilidad | Playwright + axe | `e2e/library.spec.ts`, `e2e/reader.spec.ts` (API simulada con respuestas capturadas de la real, en `e2e/fixtures/reader.ts`; `E2E_REAL_API=1` para la real) |
 | Contra el backend real | Playwright (`E2E_REAL_API=1`) | SC-002: alineación del resaltado midiendo la tinta del canvas bajo cada caja; SC-004: bytes realmente recibidos del TUO por CDP (`Network.dataReceived`); numeral del TUO y anexo del RENAT |
+
+## Consultas (spec 005)
+
+[ADR-0015](adr/0015-cited-answers-validation-and-providers.md) explica las decisiones; aquí, cómo está armada la pantalla
+`/consultas`.
+
+- **Validar y luego revelar.** `ConsultationApi` hace `POST /api/v1/consultations/stream` con `HttpClient`
+  (`reportDownloadProgress`, backend `fetch`) y entrega el texto parcial a `SseParser`, una función pura que corta los eventos
+  tipados (`stage`, `sources`, `answer`, `abstention`, `error`). Nada se muestra hasta que el servidor validó la respuesta.
+- **`ConsultationStore`** (SignalStore de la página): etapa actual, fuentes halladas, resultado, datos ocultados y error. Al
+  salir de la página o preguntar otra vez se cancela la suscripción y el servidor corta la llamada al proveedor.
+- **`AnswerCard`** muestra el dictamen por secciones; cada afirmación lleva sus `CitationChip`, que abren la frase literal y la
+  disposición, y la frase de vigencia que escribe el servidor. **`AbstentionNotice`** muestra la causa y, si no se ocultó
+  ningún dato, ofrece «Buscar en el texto» con la pregunta (los datos ocultados nunca viajan a la búsqueda).
+- **`CiteButton`** vive en `shared/ui` (lo usan el lector y las consultas) y copia la cita formal del servidor.
+- **Pruebas:** las e2e usan flujos SSE capturados del backend real (`e2e/fixtures/consultation-streams.json`, regenerados con
+  `python -m tests.support.capture_streams`; una prueba del backend avisa si quedan desfasados); `E2E_REAL_API=1` corre el flujo
+  contra el servidor de demostración (`tests.support.demo_server`) y exige que las etapas lleguen una a una.

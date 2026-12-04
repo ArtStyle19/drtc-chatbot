@@ -10,7 +10,7 @@ debe respetar en la [constitución](../.specify/memory/constitution.md).
 | [002-corpus-ingestion](002-corpus-ingestion/spec.md) | R1 | ✅ Implementada (Sprint 1) · revisión SC-001 pendiente | spec · plan · data-model · contracts · quickstart · tasks |
 | [003-legal-reader](003-legal-reader/spec.md) | R1 | ✅ Implementada (Sprint 2) · prueba SC-001 con personas pendiente | spec · plan · contracts · tasks |
 | [004-hybrid-search](004-hybrid-search/spec.md) | R2 | ✅ Implementada y medida con Gemini (acierto@10 100 %) · comparación con OpenAI y prueba SC-011 con personas pendientes | spec · plan · research · data-model · contracts · quickstart · tasks |
-| [005-cited-answers](005-cited-answers/spec.md) | R2 | 🚧 En curso (Sprint 4): especificada y planificada | spec · plan · research · data-model · contracts · quickstart |
+| [005-cited-answers](005-cited-answers/spec.md) | R2 | ✅ Implementada y medida con Gemini (Sprint 4) · decisiones del validador y prueba SC-012 con personas pendientes | spec · plan · research · data-model · contracts · quickstart · tasks |
 | 006-conversations-feedback | R2 | ⏳ Backlog | — |
 | 007-identity | R3 | ⏳ Backlog | — |
 | 008-document-admin | R3 | ⏳ Backlog | — |

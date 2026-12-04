@@ -18,7 +18,8 @@ flowchart LR
   ING[ingestion] -- "cliente/proveedor:<br/>publica disposiciones aprobadas" --> LC[legal_corpus]
   LC -- "lenguaje publicado:<br/>eventos de versión publicada" --> RET[retrieval]
   CON[consultation] -- "capa anticorrupción<br/>(puerto EvidenceRetriever)" --> RET
-  CON -- "capa anticorrupción<br/>(puerto AnswerGenerator)" --> AI[(OpenAI)]
+  CON -- "capa anticorrupción<br/>(puerto EvidenceRetriever: lee unidades)" --> LC
+  CON -- "capa anticorrupción<br/>(puerto AnswerGenerator)" --> AI[(OpenAI / Gemini)]
   ID[identity] -- "conformista: Actor del shared kernel" --> SK[shared_kernel]
   ID -. "capa anticorrupción (spec 007)" .-> DRTC[(Sistema DRTC<br/>Habilitación Vehicular)]
 ```
@@ -33,10 +34,13 @@ flowchart LR
   aprobadas (`ListApprovedEditions`) por la misma puerta, construye su propio índice derivado
   (palabras + vectores, `retrieval_*`) y lo reconstruye cuando cambia el texto. `legal_corpus` no sabe
   que ese índice existe.
-- **consultation → retrieval (ACL):** `consultation` define su propio puerto `EvidenceRetriever` con
-  sus propios tipos; un adaptador traduce desde `contexts.retrieval.api`.
-- **Sistemas externos:** OpenAI y el sistema DRTC quedan detrás de adaptadores; cambiar de proveedor
-  no toca el dominio.
+- **consultation → retrieval y legal_corpus (ACL):** `consultation` define su propio puerto
+  `EvidenceRetriever` con sus propios tipos (`RetrievedNode`); el adaptador
+  (`infrastructure/retrieval_evidence.py`) busca con `contexts.retrieval.api` (`SearchPassages`) y lee la unidad de
+  lectura completa de cada disposición hallada con `contexts.legal_corpus.api` (`GetReadingUnit`). Los IDs de
+  evidencia, el presupuesto y la validación son de `consultation`; ni la búsqueda ni el corpus saben que existen.
+- **Sistemas externos:** OpenAI, Gemini y el sistema DRTC quedan detrás de adaptadores; cambiar de proveedor
+  es configuración (`DRTC_ANSWER_PROVIDER`) y no toca el dominio.
 
 ## Reglas técnicas que hacen cumplir el mapa
 

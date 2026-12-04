@@ -8,15 +8,14 @@ Regional de Transportes y Comunicaciones de Puno. Sirve para tres cosas:
 2. **Leer y ubicar** partes concretas de las normas (p. ej. "artículo 218 del TUO de la LPAG").
 3. **Explicar** conceptos, distinguiendo siempre texto normativo, interpretación y recomendación.
 
-> **Estado:** Sprint 3. Los tres PDF se convierten en disposiciones estructuradas con página exacta
-> (`make ingest`) y el personal ya puede **usarlas**: abrir una norma desde la Biblioteca, navegar su
-> índice, leer una disposición con su estado de vigencia, historial y notas, ver la **página del PDF con
-> el pasaje resaltado** (*Folio*), encontrar una disposición escribiendo su referencia (`art. 5 Ley 27181`)
-> y copiar su cita. Desde el Sprint 3 también se **busca por contenido** con las propias palabras
-> («plazo para apelar»): `make index` y la página «Buscar en el texto» (`/buscar`) listan las disposiciones
-> que coinciden, con su fuente. **Son coincidencias, no una respuesta**: el bot que responde con citas llega
-> en las specs 005-006 ([roadmap](docs/product/roadmap.md)). La búsqueda por significado necesita una clave
-> de OpenAI o de Google Gemini (`DRTC_OPENAI_API_KEY` / `DRTC_GEMINI_API_KEY`); sin ella la búsqueda funciona con palabras y lo avisa.
+> **Estado:** Sprint 4 terminado (Sprint 5 en curso: preguntas de seguimiento y votos). Los tres PDF se convierten en
+> disposiciones estructuradas con página exacta (`make ingest`) y el personal puede **leerlas** (Biblioteca, índice, sello de
+> vigencia, la **página del PDF con el pasaje resaltado** —*Folio*—, búsqueda por referencia `art. 5 Ley 27181` y «Copiar
+> cita»), **buscar por contenido** con sus propias palabras (`/buscar`) y, desde el Sprint 4, **preguntar** (`/consultas`):
+> el asistente responde con citas que el servidor comprueba contra el texto de la norma, o se abstiene y dice por qué. Las
+> respuestas necesitan un proveedor explícito (`DRTC_ANSWER_PROVIDER=gemini|openai`; `fake` es una demostración sin IA) y la
+> búsqueda por significado una clave de OpenAI o Gemini; sin ella se busca por palabras y se avisa. Antes de preguntar, se
+> ocultan DNI, RUC, teléfonos, correos y placas; los nombres no se pueden ocultar.
 >
 > **Aviso:** las tres ediciones cargadas son **de prueba y no están verificadas**; al menos una
 > (TUO de la Ley 27444, DS 004-2019-JUS) habría sido sustituida por el DS 006-2026-JUS. Ver
@@ -69,7 +68,11 @@ La búsqueda por **significado** es opcional: pon `DRTC_OPENAI_API_KEY` (o `DRTC
 `DRTC_EMBEDDING_PROVIDER=gemini`) en `.env` (nunca en el código) y ejecuta `make embed`, que **muestra el costo estimado y pide confirmación** antes de enviar nada. Sin clave,
 `/buscar` responde con palabras y lo avisa. Cómo medir la calidad: [evaluation/README.md](evaluation/README.md).
 
-O todo en contenedores: `make up` → http://localhost:8080. Detalles y solución de problemas en
+**Consultas** (`/consultas`): con `DRTC_ANSWER_PROVIDER=fake` se ve el flujo completo sin IA; con `gemini` u `openai`
+redacta el modelo real (la pregunta, ya sin datos personales, y los pasajes van al proveedor). Desde la terminal:
+`make consult Q="…"` (pide confirmación antes de enviar).
+
+O todo en contenedores: `make up` → http://localhost:8080 (`DRTC_ANSWER_PROVIDER=fake make up` para la demostración). Detalles y solución de problemas en
 [docs/operations/local-setup.md](docs/operations/local-setup.md).
 
 ## Calidad
@@ -78,6 +81,7 @@ O todo en contenedores: `make up` → http://localhost:8080. Detalles y solució
 make check   # ruff, mypy, contratos de arquitectura, pytest, eslint, prettier, vitest, build
 make e2e     # Playwright + accesibilidad (axe)
 make eval    # compuerta de evaluación de la búsqueda (sin red ni costo)
+make consult-eval  # compuerta de las respuestas: generador ideal + 13 ataques (sin red ni costo)
 ```
 
 ## Estructura del repositorio
