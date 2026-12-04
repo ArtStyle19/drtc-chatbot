@@ -120,6 +120,21 @@ En la spec 002 el adaptador se reemplaza por un repositorio PostgreSQL en `boots
 - Apoyo para pruebas de navegador (base desechable, sin red): `python -m tests.support.demo_server` y
   `python -m tests.support.capture_streams`.
 
+## Seguimiento y votos (spec 006)
+
+| Ruta / comando | Caso de uso | Puertos → adaptadores |
+|---|---|---|
+| `POST /consultations` (+ `history`, `standalone`) | `AskQuestion` → `understand_follow_up` antes de buscar | `QueryAnalyzer` → `ChatCompletionsQueryAnalyzer` / `ContextJoiningAnalyzer` (demostración) |
+| `POST /consultations/feedback` | `RecordFeedback` (comprobante → regla del motivo → tope de ritmo → guardar) | `FeedbackStore` → `SqlFeedbackStore` (`consultation_feedback`) |
+| `drtc-consult eval-followups` | `EvaluateFollowUps` | `FollowUpCaseSource` → `EvaluationDatasets` · `FollowUpReportFiles` |
+| `drtc-consult feedback-report` | `FeedbackReport` | `FeedbackStore` |
+
+- **Dominio** (sin red): `History` (topes, re-ocultación), `check_reformulation` (debe ser pregunta, sin referencias ni
+  cifras nuevas), `combined_question`, `FeedbackReceipts` (HMAC-SHA256 de la biblioteca estándar) y `Vote`.
+- `structured_call.StructuredCall`: la llamada de Chat Completions con esquema estricto y errores de mensaje fijo, común
+  al generador y al analizador.
+- `consultation` tiene ahora su primera tabla (migración `0005`); el resto del contexto sigue sin guardar estado.
+
 ## Patrones
 
 | Patrón | Dónde | Nota |

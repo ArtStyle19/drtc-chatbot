@@ -39,6 +39,8 @@ flowchart LR
   (`infrastructure/retrieval_evidence.py`) busca con `contexts.retrieval.api` (`SearchPassages`) y lee la unidad de
   lectura completa de cada disposición hallada con `contexts.legal_corpus.api` (`GetReadingUnit`). Los IDs de
   evidencia, el presupuesto y la validación son de `consultation`; ni la búsqueda ni el corpus saben que existen.
+  Desde la spec 006 `consultation` guarda su propia tabla de votos (`consultation_feedback`), sin texto y sin
+  relación con las tablas de los otros contextos.
 - **Sistemas externos:** OpenAI, Gemini y el sistema DRTC quedan detrás de adaptadores; cambiar de proveedor
   es configuración (`DRTC_ANSWER_PROVIDER`) y no toca el dominio.
 

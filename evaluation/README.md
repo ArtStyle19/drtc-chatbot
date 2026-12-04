@@ -10,9 +10,12 @@ evaluation/
 │   ├── golden-questions.schema.json   esquema v1 de cada pregunta (se valida en las pruebas)
 │   ├── golden-v1.jsonl                61 preguntas BORRADOR (52 con respuesta, 9 sin respuesta)
 │   ├── answers-behaviour.schema.json  esquema de los casos de comportamiento de las respuestas
-│   └── answers-behaviour.jsonl        12 casos BORRADOR (datos personales, casi-aciertos, pregunta larga…)
+│   ├── answers-behaviour.jsonl        12 casos BORRADOR (datos personales, casi-aciertos, pregunta larga…)
+│   ├── follow-ups.schema.json         esquema de las conversaciones de prueba (spec 006)
+│   └── follow-ups.jsonl               16 conversaciones BORRADOR sobre pares del golden set
 ├── baseline.json                      métricas aceptadas de la BÚSQUEDA (compuerta de CI: `make eval`)
 ├── answers-baseline.json              métricas aceptadas de las RESPUESTAS (compuerta de CI: `drtc-consult eval`)
+├── follow-ups-baseline.json           métricas aceptadas de los SEGUIMIENTOS, por forma de entenderlos
 ├── CHANGELOG.md                       por qué y cuándo cambió cada línea base
 ├── .cache/                            respuestas del proveedor para reanudar una corrida (ignorada por git)
 └── reports/                           informes de corridas (.json y .md); los `*-answers-*.md` son la hoja del revisor
@@ -38,6 +41,20 @@ DRTC_ANSWER_PROVIDER=gemini uv run drtc-consult eval --generator real --retrieva
 `--pause` evita que el plan gratuito rechace ráfagas; `--cache` permite reanudar sin repetir lo ya respondido
 (cada reenvío vuelve a pedir confirmación). El informe guarda la similitud de cada pregunta, con la que se calibra
 la abstención.
+
+## Seguimientos (spec 006)
+
+`drtc-consult eval-followups` mide si la búsqueda encuentra lo que pide una pregunta de seguimiento (acierto@10 y MRR
+por unidad de lectura), sin redactar respuestas. Compara cuatro formas: `none` (la pregunta sola, cota inferior),
+`combined` (la anterior y la nueva juntas, lo que hace la aplicación si la reformulación falla), `oracle` (la pregunta
+completa esperada) y `real` (el modelo rápido; **pide confirmación** y muestra a quién va la conversación). La compuerta
+de CI (`tests/e2e/test_followups_gate.py`) vigila `none`, `combined` y `oracle` con búsqueda por palabras.
+
+```bash
+cd backend
+uv run drtc-consult eval-followups --analyzer oracle --retrieval lexical --check-baseline
+DRTC_ANSWER_PROVIDER=gemini uv run drtc-consult eval-followups --analyzer real --retrieval hybrid --report
+```
 
 Dos preguntas de `golden-v1` no se pueden leer hoy y la compuerta lo registra (`KNOWN_UNREADABLE`): **q-026**
 (su disposición tiene un párrafo sustituido sin aplicar, se excluye a propósito) y **q-036** (un anexo de 35.000

@@ -66,11 +66,11 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 
 ## S7 · Corridas reales y cierre
 
-- [ ] T023 Corrida real de seguimiento (con confirmación previa): `eval-followups --analyzer real --retrieval hybrid` y comparación
+- [x] T023 Corrida real de seguimiento (con confirmación previa): `eval-followups --analyzer real --retrieval hybrid` y comparación
   con `none` y `combined`; demora añadida; informe en `evaluation/reports/`
-- [ ] T024 Resultados medidos en `spec.md`; ADR-0016 aceptada
-- [ ] T025 Documentación: `rag-pipeline.md`, `security-privacy.md`, `backend.md`, `frontend.md`, `testing-strategy.md`, glosario,
+- [x] T024 Resultados medidos en `spec.md`; ADR-0016 aceptada
+- [x] T025 Documentación: `rag-pipeline.md`, `security-privacy.md`, `backend.md`, `frontend.md`, `testing-strategy.md`, glosario,
   mapa de contextos, README del contexto, `README.md`, roadmap, `specs/README.md`, `evaluation/README.md`, `production-notes.md`,
   `CLAUDE.md` (comandos)
-- [ ] T026 Verificación final: `make check`, `make e2e`, compuertas (`eval`, `consult-eval`, seguimiento), prueba de navegador contra
+- [x] T026 Verificación final: `make check`, `make e2e`, compuertas (`eval`, `consult-eval`, seguimiento), prueba de navegador contra
   el servidor de demostración, `make up` aislado; memoria del proyecto y resumen para la persona usuaria

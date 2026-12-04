@@ -24,4 +24,7 @@ Regla de oro: el backend —no el modelo de IA— genera los identificadores de 
 
 **No se guarda ni se registra** el texto de las preguntas ni de las respuestas: solo métricas con una lista cerrada de campos.
 
-Pendiente (spec 006): preguntas de seguimiento (`QueryAnalyzer`), conversación y votos.
+**Spec 006**: preguntas de seguimiento (`History`, `check_reformulation`, `QueryAnalyzer` → `understand_follow_up`) y
+votos (`FeedbackReceipts`, `Vote`, `RecordFeedback`, `FeedbackReport`, tabla `consultation_feedback` sin texto). La
+conversación vive en el navegador; decisiones en
+[ADR-0016](../../../../../docs/architecture/adr/0016-follow-ups-and-feedback.md).

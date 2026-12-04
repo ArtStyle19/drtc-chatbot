@@ -10,7 +10,7 @@ DRTC_ANSWER_PROVIDER=fake make dev-backend     # en otra terminal: make dev-fron
 ```
 
 1. En http://localhost:4200/consultas pregunte «¿Cuándo se cancela la habilitación vehicular?».
-2. Luego «¿y se puede apelar?»: aparece «Entendí tu pregunta como: …» (analizador de demostración) y una respuesta citada.
+2. Luego «¿y se puede apelar?»: aparece «Entendí su pregunta como: …» (analizador de demostración) y una respuesta citada.
 3. «Corregir» copia ese texto a la caja; edítelo y envíelo: no se vuelve a reformular.
 4. Recargue la página: la conversación sigue. «Nueva conversación» la borra; cerrar la pestaña también.
 5. Vote 👍 en una respuesta y 👎 («Entendió mal mi pregunta») en el seguimiento.

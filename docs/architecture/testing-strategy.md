@@ -15,6 +15,7 @@
 | Verificación contra el corpus real | Alineación del resaltado (tinta del canvas bajo cada caja) y bytes realmente descargados del PDF (CDP) | Playwright con la API real | `frontend/e2e/reader.spec.ts` (bloque «Contra el backend real») |
 | Evaluación jurídica | Recall@K, MRR, precisión y cobertura de citas, abstención, fidelidad | arnés propio (spec 004) | `evaluation/` |
 | Respuestas (spec 005) | Validador de citas, abstención, ataques con nombre, generador ideal contra `answers-baseline.json` | `drtc-consult eval` (sin red) | `backend/tests/e2e/test_answers_gate.py` |
+| Seguimientos (spec 006) | Búsqueda del seguimiento (pregunta sola, juntas, reformulación ideal) vs `follow-ups-baseline.json` y 8 ataques a la reformulación | `drtc-consult eval-followups` (sin red) | `backend/tests/e2e/test_followups_gate.py` |
 | Cancelación SSE | Cortar la conexión cancela la llamada al proveedor y devuelve el cupo | pytest + `uvicorn` real | `backend/tests/unit/consultation/test_consultations_disconnect.py` |
 
 ## Reglas

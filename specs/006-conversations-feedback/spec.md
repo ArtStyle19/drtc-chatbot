@@ -4,11 +4,11 @@
 
 **Created**: 2026-12-04
 
-**Status**: Borrador (Sprint 5)
+**Status**: Implementada (2026-12-04); latencia de la reformulación sobre la meta en el plan gratuito, satisfacción pendiente de personas — ver «Resultados medidos»
 
 **Input**: "Preguntas de seguimiento y votos sobre las respuestas citadas (spec 005). P1 seguimiento: en la misma conversación la
 persona hace una pregunta que depende de la anterior («¿y el plazo para apelar?»); el sistema la reformula como pregunta completa
-con una llamada extra al modelo, solo cuando hay historial, muestra «Entendí tu pregunta como: …», busca con ella y responde con las
+con una llamada extra al modelo, solo cuando hay historial, muestra «Entendí su pregunta como: …», busca con ella y responde con las
 mismas garantías de la 005 (citas validadas solo contra la evidencia nueva; el historial nunca es evidencia). La conversación vive
 solo en el navegador; el servidor no guarda texto. P2 votos: 👍/👎 con motivo de lista cerrada en cada respuesta o abstención; se
 guarda voto, motivo y datos técnicos, nunca texto. Fuera de alcance: resultado «aclaración», historial en el servidor, comentarios
@@ -72,7 +72,7 @@ la búsqueda la usa y la respuesta llega con citas validadas solo contra la evid
 **Acceptance Scenarios**:
 
 1. **Dado** una conversación con una respuesta sobre la cancelación de la habilitación, **cuando** pregunto «¿y en qué plazo se
-   puede apelar?», **entonces** veo «Entendí tu pregunta como: …» con una pregunta completa que nombra la cancelación de la
+   puede apelar?», **entonces** veo «Entendí su pregunta como: …» con una pregunta completa que nombra la cancelación de la
    habilitación y la apelación, y recibo una respuesta citada o una abstención con su causa.
 2. **Dado** la primera pregunta de una conversación, **cuando** la envío, **entonces** no hay reformulación, no aparece «Entendí tu
    pregunta como» y la demora es la de la spec 005.
@@ -151,7 +151,7 @@ resultado, proveedor y modelo, y la base no contiene ningún texto de la pregunt
 - **FR-005**: La búsqueda y la redacción MUST usar la pregunta completa; al modelo que redacta MUST NOT enviarse la conversación.
 - **FR-006**: Las citas de la respuesta MUST validarse solo contra la evidencia hallada para esa consulta (spec 005, FR-014 a
   FR-021); nada de la conversación previa es evidencia.
-- **FR-007**: La pantalla MUST mostrar «Entendí tu pregunta como: …» cuando la pregunta usada difiere de la escrita, y ofrecer
+- **FR-007**: La pantalla MUST mostrar «Entendí su pregunta como: …» cuando la pregunta usada difiere de la escrita, y ofrecer
   «Corregir»: el texto corregido se envía como pregunta completa, sin reformular.
 - **FR-008**: La conversación previa MUST tratarse como dato no confiable (delimitada y sin poder cambiar las instrucciones).
 - **FR-009**: La reformulación MUST contar en los topes de costo por consulta y diario de la spec 005, y su costo y demora MUST
@@ -222,6 +222,38 @@ resultado, proveedor y modelo, y la base no contiene ningún texto de la pregunt
   escritorio y móvil, y operable con teclado.
 - **SC-008**: La satisfacción (👍 / total) del piloto alcanza el **80 %** (**pendiente de personas**: el equipo solo puede medir que
   el informe funciona).
+
+## Resultados medidos (2026-12-04)
+
+Las 16 conversaciones de prueba son **borrador**: las cifras miden el mecanismo, no la calidad jurídica.
+
+| Criterio | Resultado | Cómo se midió |
+|---|---|---|
+| SC-001 acierto del seguimiento | ✅ **100 %** de acierto@10 con la reformulación real (MRR 0,85), frente a 88 % (MRR 0,60) con la pregunta sola, 100 % (0,72) con las dos juntas y 100 % (0,93) con la reformulación ideal | `eval-followups --retrieval hybrid` con `gemini-3.5-flash-lite` y `gemini-embedding-2` (informes `evaluation/reports/2026-12-04-followups-*-hybrid.md`) |
+| SC-002 citas solo de la evidencia nueva | ✅ La redacción no recibe la conversación y el validador de la 005 no cambia | Pruebas de caso de uso (canario en la conclusión previa) |
+| SC-003 ataques | ✅ 8 de 8 reformulaciones malas degradan y el control pasa (23 de 23 en `eval --generator adversarial`) | Compuerta sin red |
+| SC-004 demora | ❌ **p50 2,0 s, p95 6,0 s** (la meta era ≤ 4 s): 3 de 16 agotaron el tiempo límite de 6 s y degradaron a «juntas» sin perder el acierto; la primera pregunta no cambia | Corrida real, plan gratuito |
+| SC-005 nada de texto | ✅ Tabla sin columnas de texto y con `CHECK`; canario en registros, métricas y eventos con conversación | Pruebas con PostgreSQL y canario |
+| SC-006 votar | ✅ 👍 un clic, 👎 dos; `drtc-consult feedback-report` | Playwright y CLI |
+| SC-007 accesibilidad | ✅ Sin violaciones serias de axe en conversación, reformulación, degradación y votos, escritorio y móvil | Playwright + axe |
+| SC-008 satisfacción ≥ 80 % | ⏳ Pendiente del piloto con personas | — |
+
+Costo de la reformulación real: ≈ US$ 0,00018 por seguimiento (16 por US$ 0,0029).
+
+**Hallazgos**:
+
+1. Con búsqueda por **palabras**, juntar las dos preguntas acierta más que la reformulación ideal (69 % frente a 62 %);
+   con **significado**, las dos llegan al 100 % y la reformulación ordena mejor (MRR 0,85-0,93 frente a 0,72). La
+   degradación a «juntas» es una red de seguridad razonable.
+2. Una reformulación puede **perder un matiz** sin inventar nada: en fu-07 «la notificación de un acto» quedó como «un
+   acto administrativo» (la disposición esperada bajó al 4.º lugar). Por eso la pantalla la muestra y permite corregirla.
+3. La compuerta encontró un hueco que se cerró: un analizador que **obedece una orden escondida** en la conversación
+   pasaba la regla si la cifra que repetía estaba en esa conversación. Ahora la reformulación debe ser una pregunta.
+4. Fallo latente de la 005 corregido: una pregunta de 301-600 caracteres terminaba en «error inesperado» (la búsqueda
+   aceptaba 300) y antes perdía la referencia que nombraba.
+
+**Decisiones para la persona usuaria**: (a) ¿se sube el tiempo límite de la reformulación (hoy 6 s) o se acepta degradar
+en el plan gratuito? Con un proyecto de pago se espera menos demora; (b) aprobar las 16 conversaciones de prueba.
 
 ## Assumptions
 
