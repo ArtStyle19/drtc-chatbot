@@ -20,6 +20,7 @@ crea uno nuevo que lo sustituye y se actualiza el estado del anterior.
 | [0013](0013-reader-pdfjs-folio-and-reference-lookup.md) | Lector: visor pdf.js (Folio), la URL como estado y búsqueda por referencia determinista | Aceptada |
 | [0014](0014-hybrid-search-and-evaluation.md) | Búsqueda por contenido híbrida (referencia + palabras + significado + RRF), con la evaluación primero | Aceptada |
 | [0015](0015-cited-answers-validation-and-providers.md) | Respuestas con citas validadas por el servidor, o abstención | Aceptada |
+| [0016](0016-follow-ups-and-feedback.md) | Preguntas de seguimiento por reformulación y votos sin texto | Propuesta |
 
 ## Plantilla
 
