@@ -5,11 +5,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from drtc_chatbot.contexts.consultation.application.followup_evaluation import FollowUpCase
 from drtc_chatbot.contexts.consultation.domain.evaluation import EvalCase, ExpectedProvision
 from drtc_chatbot.contexts.retrieval.api import load_golden_questions
 from drtc_chatbot.shared_kernel.domain import InvariantViolationError
 
 BEHAVIOUR_DATASET = "answers-behaviour"
+FOLLOW_UPS_DATASET = "follow-ups"
 
 
 class EvaluationDatasets:
@@ -17,6 +19,26 @@ class EvaluationDatasets:
 
     def __init__(self, evaluation_dir: Path) -> None:
         self._dir = evaluation_dir / "datasets"
+
+    def load_follow_ups(self) -> Sequence[FollowUpCase]:
+        """The test conversations of spec 006 (``follow-ups.jsonl``)."""
+        path = self._dir / f"{FOLLOW_UPS_DATASET}.jsonl"
+        cases: list[FollowUpCase] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            cases.append(
+                FollowUpCase(
+                    id=row["id"],
+                    turns=tuple((t["question"], t["conclusion"]) for t in row["turns"]),
+                    question=row["question"],
+                    standalone=row["standalone"],
+                    expected=tuple((e["version_id"], e["path"]) for e in row["expected"]),
+                    review_status=row["review_status"],
+                )
+            )
+        return cases
 
     def load(self, dataset: str) -> Sequence[EvalCase]:
         if dataset == BEHAVIOUR_DATASET:

@@ -31,9 +31,9 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 - [x] T008 Puerto `QueryAnalyzer` y DTO; analizadores falsos: demostración, oráculo, adversariales (artículo, cifra, vacío, falla)
 - [x] T009 `AskQuestion`: `prepare(actor, raw, history, standalone)`; etapa y evento `understanding`; modos y causas; tiempo límite
   propio; costo de la reformulación en los topes; `question` y `receipt` en el resultado; métricas nuevas (lista cerrada)
-- [ ] T010 `FollowUpEvaluation` + `drtc-consult eval-followups` (none, combined, oracle, real; lexical, hybrid; confirmación con
+- [x] T010 `FollowUpEvaluation` + `drtc-consult eval-followups` (none, combined, oracle, real; lexical, hybrid; confirmación con
   estimación y aviso; `--report`, línea base `evaluation/follow-ups-baseline.json` con `--reason` y CHANGELOG)
-- [ ] T011 Ataques nuevos en la compuerta (analizadores adversariales, conversación con instrucciones); prueba `docker` de la
+- [x] T011 Ataques nuevos en la compuerta (analizadores adversariales, conversación con instrucciones); prueba `docker` de la
   compuerta de seguimiento (`tests/e2e/test_followups_gate.py`)
 
 ## S3 · HTTP, contrato y proveedor real [US1]

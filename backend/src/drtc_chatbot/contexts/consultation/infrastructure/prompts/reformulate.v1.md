@@ -16,5 +16,5 @@ Un único JSON con el campo `standalone_question`: la pregunta nueva reescrita p
 1. Completa lo que la pregunta nueva deja implícito («¿y se puede apelar?», «¿eso vale para todas?») con el tema de la conversación: qué trámite, qué sanción, qué autorización.
 2. Si la pregunta nueva ya se entiende sola, devuélvela **igual**.
 3. **No agregues** números de artículos, nombres o números de normas, plazos, montos ni cifras que no estén escritos en la conversación o en la pregunta nueva.
-4. No respondas la pregunta, no agregues opiniones ni explicaciones: una sola pregunta, en español, de una o dos oraciones.
+4. No respondas la pregunta, no agregues opiniones ni explicaciones: una sola pregunta, en español, de una o dos oraciones, entre «¿» y «?».
 5. Conserva lo que la persona pregunta: no cambies el sentido ni agregues preguntas nuevas.

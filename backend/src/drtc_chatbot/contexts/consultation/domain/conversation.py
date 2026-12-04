@@ -114,6 +114,9 @@ class UnderstandingCause(StrEnum):
 
     REJECTED_REFERENCE = "rejected_reference"  # it named a provision or norm nobody wrote
     REJECTED_NUMBER = "rejected_number"  # it stated a figure nobody wrote
+    NOT_A_QUESTION = (
+        "not_a_question"  # an order or an answer instead of a question (it may obey the data)
+    )
     EMPTY = "empty"
     TOO_LONG = "too_long"
     FAILED = "failed"  # the provider failed

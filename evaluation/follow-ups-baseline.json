@@ -1,0 +1,58 @@
+{
+  "dataset": "follow-ups",
+  "entries": {
+    "combined/lexical": {
+      "metrics": {
+        "causes": {
+          "not_configured": 16
+        },
+        "combined_rate": 1.0,
+        "conversations": 16,
+        "cost_usd": 0.0,
+        "hit_at_10": 0.6875,
+        "latency_mean_ms": 0.0,
+        "latency_p50_ms": 0.0,
+        "latency_p95_ms": 0.0,
+        "mrr": 0.4271,
+        "reformulated_rate": 0.0,
+        "tokens_in": 0,
+        "tokens_out": 0
+      },
+      "recorded_on": "2026-12-04"
+    },
+    "none/lexical": {
+      "metrics": {
+        "causes": {},
+        "combined_rate": 0.0,
+        "conversations": 16,
+        "cost_usd": 0.0,
+        "hit_at_10": 0.5625,
+        "latency_mean_ms": null,
+        "latency_p50_ms": null,
+        "latency_p95_ms": null,
+        "mrr": 0.358,
+        "reformulated_rate": 0.0,
+        "tokens_in": 0,
+        "tokens_out": 0
+      },
+      "recorded_on": "2026-12-04"
+    },
+    "oracle/lexical": {
+      "metrics": {
+        "causes": {},
+        "combined_rate": 0.0,
+        "conversations": 16,
+        "cost_usd": 0.0,
+        "hit_at_10": 0.625,
+        "latency_mean_ms": 0.0,
+        "latency_p50_ms": 0.0,
+        "latency_p95_ms": 0.0,
+        "mrr": 0.45,
+        "reformulated_rate": 0.9375,
+        "tokens_in": 0,
+        "tokens_out": 0
+      },
+      "recorded_on": "2026-12-04"
+    }
+  }
+}

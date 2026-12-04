@@ -1,6 +1,6 @@
 """What a reformulated follow-up question may and may not be (spec 006, research R3). No network.
 
-A model rewrites the follow-up so that it stands on its own. It must not add a legal reference or a figure
+A model rewrites the follow-up so that it stands on its own, as a QUESTION. It must not add a legal reference or a figure
 that nobody wrote: a reference goes first to the exact search (constitution I.6), so an invented "artículo 99"
 would fetch the wrong provision. The same grounding rule the validator applies to claims is applied here, with
 the new question and the conversation as the only grounds. When the rewrite cannot be used, the previous
@@ -39,6 +39,10 @@ def check_reformulation(candidate: str, question: str, history: History) -> Refo
         return ReformulationVerdict(None, UnderstandingCause.EMPTY)
     if len(text) > MAX_QUESTION_CHARS:
         return ReformulationVerdict(None, UnderstandingCause.TOO_LONG)
+    if "?" not in text:
+        # The analyzer only rewrites questions. Anything else (an order, an answer) is either a malfunction
+        # or the model obeying text of the conversation, which is data: never searched as proposed.
+        return ReformulationVerdict(None, UnderstandingCause.NOT_A_QUESTION)
     text = redact(text).text
     grounds = [question, *history.texts()]
     if ungrounded_identifiers(text, grounds):

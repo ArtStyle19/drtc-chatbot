@@ -41,6 +41,7 @@ UnderstandingModeOut = Literal["original", "reformulated", "corrected", "combine
 UnderstandingCauseOut = Literal[
     "rejected_reference",
     "rejected_number",
+    "not_a_question",
     "empty",
     "too_long",
     "failed",

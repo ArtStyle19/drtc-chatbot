@@ -1615,6 +1615,7 @@
                 "enum": [
                   "rejected_reference",
                   "rejected_number",
+                  "not_a_question",
                   "empty",
                   "too_long",
                   "failed",
@@ -2431,6 +2432,7 @@
                 "enum": [
                   "rejected_reference",
                   "rejected_number",
+                  "not_a_question",
                   "empty",
                   "too_long",
                   "failed",

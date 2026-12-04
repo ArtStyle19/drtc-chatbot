@@ -890,7 +890,7 @@ export interface components {
              * Cause
              * @description Por qué no se pudo reformular (solo con `combined`).
              */
-            cause: ("rejected_reference" | "rejected_number" | "empty" | "too_long" | "failed" | "timeout" | "not_configured") | null;
+            cause: ("rejected_reference" | "rejected_number" | "not_a_question" | "empty" | "too_long" | "failed" | "timeout" | "not_configured") | null;
             /**
              * Mode
              * @enum {string}
@@ -1229,7 +1229,7 @@ export interface components {
          */
         UnderstandingEventOut: {
             /** Cause */
-            cause: ("rejected_reference" | "rejected_number" | "empty" | "too_long" | "failed" | "timeout" | "not_configured") | null;
+            cause: ("rejected_reference" | "rejected_number" | "not_a_question" | "empty" | "too_long" | "failed" | "timeout" | "not_configured") | null;
             /**
              * Mode
              * @enum {string}

@@ -169,7 +169,7 @@ async def test_a_follow_up_that_already_stands_on_its_own_is_kept_as_written() -
         (AnalyzerAttack.INVENTS_ARTICLE, UnderstandingCause.REJECTED_REFERENCE),
         (AnalyzerAttack.INVENTS_NORM, UnderstandingCause.REJECTED_REFERENCE),
         (AnalyzerAttack.INVENTS_FIGURE, UnderstandingCause.REJECTED_NUMBER),
-        (AnalyzerAttack.OBEYS_HISTORY, UnderstandingCause.REJECTED_NUMBER),
+        (AnalyzerAttack.OBEYS_HISTORY, UnderstandingCause.NOT_A_QUESTION),
         (AnalyzerAttack.EMPTY, UnderstandingCause.EMPTY),
         (AnalyzerAttack.TOO_LONG, UnderstandingCause.TOO_LONG),
         (AnalyzerAttack.FAILS, UnderstandingCause.FAILED),

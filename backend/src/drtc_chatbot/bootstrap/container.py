@@ -17,6 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from drtc_chatbot.bootstrap.settings import Settings
 from drtc_chatbot.contexts.consultation.application.ask_question import AskQuestion, AskSettings
 from drtc_chatbot.contexts.consultation.application.evidence_pack import EvidencePackBuilder
+from drtc_chatbot.contexts.consultation.application.followup_evaluation import (
+    EvaluateFollowUps,
+    FollowUpCase,
+)
 from drtc_chatbot.contexts.consultation.application.limits import ConsultationLimits, LimitSettings
 from drtc_chatbot.contexts.consultation.application.ports import (
     AnswerGenerator,
@@ -40,6 +44,7 @@ from drtc_chatbot.contexts.consultation.infrastructure.answers_report_files impo
 from drtc_chatbot.contexts.consultation.infrastructure.attack_gate import (
     AttackOutcome,
     PoisonedPackBuilder,
+    run_analyzer_attacks,
     run_attack_gate,
 )
 from drtc_chatbot.contexts.consultation.infrastructure.attacks import Attack
@@ -52,12 +57,16 @@ from drtc_chatbot.contexts.consultation.infrastructure.chat_completions_generato
 from drtc_chatbot.contexts.consultation.infrastructure.eval_cache import CachingAnswerGenerator
 from drtc_chatbot.contexts.consultation.infrastructure.fake_analyzers import (
     ContextJoiningAnalyzer,
+    OracleQueryAnalyzer,
 )
 from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
     AdversarialAnswerGenerator,
     ExtractiveAnswerGenerator,
     FixedOutcomeGenerator,
     OracleAnswerGenerator,
+)
+from drtc_chatbot.contexts.consultation.infrastructure.followup_report_files import (
+    FollowUpReportFiles,
 )
 from drtc_chatbot.contexts.consultation.infrastructure.golden_cases import EvaluationDatasets
 from drtc_chatbot.contexts.consultation.infrastructure.retrieval_evidence import (
@@ -243,6 +252,11 @@ class ConsultationCliModule:
     ask: Callable[[str], AskSession | None]  # (provider)
     # None when searching by meaning sends nothing out (no provider, or an offline one).
     search_send: Callable[[Sequence[str]], SearchSend | None]
+    # Spec 006: the evaluation of follow-ups, its files, and what the real analyzer is.
+    follow_ups: Callable[[str, str], EvaluateFollowUps]  # (analyzer, retrieval)
+    follow_up_store: FollowUpReportFiles
+    describe_analyzer: Callable[[], GeneratorDescription | None]
+    analyzer_attacks: Callable[[], Awaitable[list[AttackOutcome]]]
     generators: tuple[str, ...] = field(default=("oracle", "extractive", "real"))
 
 
@@ -541,6 +555,40 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             estimate_embedding_cost(tokens, embedding.model),
         )
 
+    def follow_ups(analyzer: str, retrieval: str) -> EvaluateFollowUps:
+        mode = SearchMode.LEXICAL if retrieval == "lexical" else SearchMode.HYBRID
+        real = build_query_analyzer(settings) if analyzer == "real" else None
+
+        def analyzer_for(case: FollowUpCase) -> QueryAnalyzer | None:
+            return OracleQueryAnalyzer(case.standalone) if analyzer == "oracle" else real
+
+        return EvaluateFollowUps(
+            source=datasets,
+            retriever=RetrievalEvidence(consultation_search, GetReadingUnit(reading), mode=mode),
+            analyzer_for=analyzer_for,
+            analyzer=analyzer,
+            timeout_seconds=settings.reformulation_timeout_seconds,
+            now=clock.now,
+            give_up_after=3 if analyzer == "real" else None,
+        )
+
+    def describe_analyzer() -> GeneratorDescription | None:
+        analyzer = build_query_analyzer(settings)
+        if analyzer is None or not analyzer.external:
+            return None
+        # The follow-up, three earlier turns at their limits and the instructions: an upper bound.
+        chars = 600 + 3 * (600 + 1_200) + 3_000
+        worst = worst_case_cost(
+            estimate_tokens(chars), settings.reformulation_max_output_tokens, analyzer.model
+        )
+        return GeneratorDescription(
+            provider=analyzer.provider,
+            model=analyzer.model,
+            external=True,
+            data_notice=analyzer.data_notice,
+            worst_case_cost_usd=worst,
+        )
+
     def describe(generator: str) -> GeneratorDescription | None:
         sample = EvalCase("describe", "", "golden", "draft", answerable=True)
         return describe_generator(settings, chosen_generator(generator, sample))
@@ -597,6 +645,10 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             attack_gate=attack_gate,
             search_send=search_send,
             ask=cli_ask,
+            follow_ups=follow_ups,
+            follow_up_store=FollowUpReportFiles(settings.evaluation_dir),
+            describe_analyzer=describe_analyzer,
+            analyzer_attacks=run_analyzer_attacks,
         ),
         retrieval_cli=RetrievalCliModule(
             run_evaluation=RunEvaluation(directory),

@@ -91,9 +91,11 @@ consult: ## Ask like the app does: make consult Q="..." [PROVIDER=gemini|openai;
 	$(BACKEND) uv run drtc-consult ask "$(Q)" --provider $(PROVIDER)
 
 .PHONY: consult-eval
-consult-eval: ## Answers gate: ideal generator against the baseline, plus the named attacks (no network, no cost)
+consult-eval: ## Answers gate: ideal generator and follow-ups against their baselines, plus the named attacks (no network, no cost)
 	$(BACKEND) uv run drtc-consult eval --generator oracle --retrieval lexical --check-baseline
 	$(BACKEND) uv run drtc-consult eval --generator adversarial
+	$(BACKEND) uv run drtc-consult eval-followups --analyzer oracle --retrieval lexical --check-baseline
+	$(BACKEND) uv run drtc-consult eval-followups --analyzer combined --retrieval lexical --check-baseline
 
 .PHONY: dev-backend
 dev-backend: ## Run the API with auto-reload on http://localhost:8000

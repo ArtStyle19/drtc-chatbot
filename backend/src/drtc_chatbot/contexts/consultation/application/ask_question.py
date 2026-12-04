@@ -27,7 +27,6 @@ from drtc_chatbot.contexts.consultation.application.dto import (
     FeedbackTicket,
     GenerationRequest,
     GeneratorInfo,
-    ReformulationRequest,
     SourceRole,
     SourcesEvent,
     SourceView,
@@ -44,6 +43,7 @@ from drtc_chatbot.contexts.consultation.application.ports import (
     MetricsSink,
     QueryAnalyzer,
 )
+from drtc_chatbot.contexts.consultation.application.understanding import understand_follow_up
 from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy, abstain
 from drtc_chatbot.contexts.consultation.domain.answer import (
     Abstention,
@@ -53,7 +53,6 @@ from drtc_chatbot.contexts.consultation.domain.answer import (
 from drtc_chatbot.contexts.consultation.domain.conversation import (
     History,
     Understanding,
-    UnderstandingCause,
     UnderstandingMode,
 )
 from drtc_chatbot.contexts.consultation.domain.errors import (
@@ -74,17 +73,12 @@ from drtc_chatbot.contexts.consultation.domain.pricing import (
     worst_case_cost,
 )
 from drtc_chatbot.contexts.consultation.domain.question import Question
-from drtc_chatbot.contexts.consultation.domain.reformulation import (
-    check_reformulation,
-    combined_question,
-)
 from drtc_chatbot.contexts.consultation.domain.validator import CitationValidator
 from drtc_chatbot.shared_kernel.application import Actor
 
 logger = structlog.get_logger(__name__)
 
 PROMPT_VERSION = "answer.v1"
-REFORMULATION_PROMPT_VERSION = "reformulate.v1"
 _PROMPT_OVERHEAD_CHARS = 6_000  # instructions and schema that travel with the evidence
 _NONE = GeneratorInfo(provider="none", model="", demo=False)
 # What the person is shown as "found": the passages the search matched (not the context read around them),
@@ -368,56 +362,27 @@ class AskQuestion:
     # ------------------------------------------------------------------------------ understanding
     async def _understand(self, question: Question, history: History, run: _Run) -> Understanding:
         """Rewrites the follow-up to stand on its own; when that cannot be used, the two questions together."""
-
-        def combined(cause: UnderstandingCause) -> Understanding:
-            return Understanding(
-                question.redacted,
-                combined_question(question.redacted, history),
-                UnderstandingMode.COMBINED,
-                follow_up=True,
-                cause=cause,
-            )
-
         analyzer = self._analyzer
-        if analyzer is None:
-            return combined(UnderstandingCause.NOT_CONFIGURED)
-        mark = self._timer()
-        failure: GenerationFailure | None = None
-        try:
-            async with asyncio.timeout(self._settings.reformulation_timeout_seconds):
-                proposal = await analyzer.reformulate(
-                    ReformulationRequest(question.redacted, history, REFORMULATION_PROMPT_VERSION)
-                )
-        except GenerationUnavailableError as error:
-            failure = error.failure
-        except TimeoutError:
-            failure = GenerationFailure.TIMEOUT
-        run.stage_ms["understand"] = self._since(mark)
-        if failure is not None:
-            run.reformulation_failure = failure
-            return combined(
-                UnderstandingCause.TIMEOUT
-                if failure is GenerationFailure.TIMEOUT
-                else UnderstandingCause.FAILED
-            )
-        run.reformulation_tokens = (proposal.tokens_in, proposal.tokens_out)
-        run.reformulation_cost_usd = (
-            estimate_cost(proposal.tokens_in, proposal.tokens_out, analyzer.model)
-            if analyzer.external
-            else 0.0
+        done = await understand_follow_up(
+            question.redacted,
+            history,
+            analyzer,
+            timeout_seconds=self._settings.reformulation_timeout_seconds,
+            timer=self._timer,
         )
-        self._limits.record_spend(run.reformulation_cost_usd)
-        verdict = check_reformulation(proposal.text, question.redacted, history)
-        if verdict.text is None:
-            assert verdict.cause is not None  # noqa: S101 - a refused rewrite always says why
-            return combined(verdict.cause)
-        if verdict.unchanged:
-            return Understanding(
-                question.redacted, question.redacted, UnderstandingMode.ORIGINAL, follow_up=True
+        if analyzer is not None:
+            run.stage_ms["understand"] = done.latency_ms
+        run.reformulation_failure = done.failure
+        proposal = done.proposal
+        if analyzer is not None and proposal is not None:
+            run.reformulation_tokens = (proposal.tokens_in, proposal.tokens_out)
+            run.reformulation_cost_usd = (
+                estimate_cost(proposal.tokens_in, proposal.tokens_out, analyzer.model)
+                if analyzer.external
+                else 0.0
             )
-        return Understanding(
-            question.redacted, verdict.text, UnderstandingMode.REFORMULATED, follow_up=True
-        )
+            self._limits.record_spend(run.reformulation_cost_usd)
+        return done.understanding
 
     # --------------------------------------------------------------------------------------- terminal
     def _abstention(
