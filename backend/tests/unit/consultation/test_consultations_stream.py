@@ -78,6 +78,9 @@ async def test_the_final_result_is_the_same_one_the_json_route_gives() -> None:
 
     streamed.pop("type")
     streamed["request_id"] = whole["request_id"] = None  # each request has its own id
+    # ... and each result its own receipt to vote with (spec 006): present in both, never the same.
+    assert streamed["feedback"]["receipt"] != whole["feedback"]["receipt"]
+    streamed["feedback"]["receipt"] = whole["feedback"]["receipt"] = None
     assert streamed == whole
 
 

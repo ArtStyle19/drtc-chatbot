@@ -28,8 +28,8 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 
 ## S2 · Aplicación y evaluación sin red [US1]
 
-- [ ] T008 Puerto `QueryAnalyzer` y DTO; analizadores falsos: demostración, oráculo, adversariales (artículo, cifra, vacío, falla)
-- [ ] T009 `AskQuestion`: `prepare(actor, raw, history, standalone)`; etapa y evento `understanding`; modos y causas; tiempo límite
+- [x] T008 Puerto `QueryAnalyzer` y DTO; analizadores falsos: demostración, oráculo, adversariales (artículo, cifra, vacío, falla)
+- [x] T009 `AskQuestion`: `prepare(actor, raw, history, standalone)`; etapa y evento `understanding`; modos y causas; tiempo límite
   propio; costo de la reformulación en los topes; `question` y `receipt` en el resultado; métricas nuevas (lista cerrada)
 - [ ] T010 `FollowUpEvaluation` + `drtc-consult eval-followups` (none, combined, oracle, real; lexical, hybrid; confirmación con
   estimación y aviso; `--report`, línea base `evaluation/follow-ups-baseline.json` con `--reason` y CHANGELOG)
@@ -38,11 +38,11 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 
 ## S3 · HTTP, contrato y proveedor real [US1]
 
-- [ ] T012 Esquemas y rutas: `history`, `standalone`, `question`, `feedback`, evento `understanding`, 422 `history_invalid`; pruebas
+- [x] T012 Esquemas y rutas: `history`, `standalone`, `question`, `feedback`, evento `understanding`, 422 `history_invalid`; pruebas
   de ruta y de flujo; canario de privacidad con historial
-- [ ] T013 `infrastructure/structured_call.py` (llamada común, errores fijos sin `__context__`) usado por el generador y por
+- [x] T013 `infrastructure/structured_call.py` (llamada común, errores fijos sin `__context__`) usado por el generador y por
   `ChatCompletionsQueryAnalyzer` + `prompts/reformulate.v1.md`; transporte simulado; contenedor y `describe` con la reformulación
-- [ ] T014 `make openapi`; capturas SSE regeneradas (`tests.support.capture_streams`, con un seguimiento)
+- [x] T014 `make openapi`; capturas SSE regeneradas (`tests.support.capture_streams`, con un seguimiento)
 
 ## S4 · Pantalla de conversación [US1]
 

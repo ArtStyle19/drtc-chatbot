@@ -7,6 +7,8 @@ from typing import Any, Protocol
 from drtc_chatbot.contexts.consultation.application.dto import (
     Generation,
     GenerationRequest,
+    Reformulation,
+    ReformulationRequest,
     RetrievedEvidence,
 )
 from drtc_chatbot.contexts.consultation.application.metrics import ConsultationMetrics
@@ -41,6 +43,26 @@ class AnswerGenerator(Protocol):
 
     async def generate(self, request: GenerationRequest) -> Generation:
         """Raises ``GenerationUnavailableError`` (fixed message, never the question, answer or key)."""
+        ...
+
+
+class QueryAnalyzer(Protocol):
+    """Rewrites a follow-up so that it stands on its own (spec 006). It never answers."""
+
+    @property
+    def provider(self) -> str: ...
+
+    @property
+    def model(self) -> str: ...
+
+    @property
+    def external(self) -> bool: ...  # True when the conversation leaves the server
+
+    @property
+    def data_notice(self) -> str | None: ...
+
+    async def reformulate(self, request: ReformulationRequest) -> Reformulation:
+        """Raises ``GenerationUnavailableError`` (fixed message, never the conversation or the key)."""
         ...
 
 

@@ -18,6 +18,7 @@ from drtc_chatbot.contexts.consultation.domain.errors import (
 from drtc_chatbot.contexts.consultation.infrastructure.structlog_metrics import StructlogMetricsSink
 from tests.unit.consultation.fakes import (
     MemorySink,
+    SpyAnalyzer,
     SpyGenerator,
     SpyRetriever,
     build,
@@ -111,6 +112,15 @@ ALLOWED_FIELDS = {
     "question_chars",
     "degraded",
     "gate1_observed",
+    # spec 006: codes and numbers about follow-ups, reviewed: none of them carries text
+    "follow_up",
+    "history_turns",
+    "understanding",
+    "understanding_cause",
+    "reformulation_failure",
+    "reformulation_tokens_in",
+    "reformulation_tokens_out",
+    "reformulation_cost_usd",
 }
 
 
@@ -126,3 +136,33 @@ def test_the_metrics_have_exactly_the_reviewed_fields_and_only_numbers_and_codes
     assert all(
         isinstance(v, (str, int, float, bool, tuple, dict, type(None))) for v in fields.values()
     )
+
+
+FOLLOW_UP_BRANCHES = {
+    "reformulated": lambda: SpyAnalyzer(text="¿Se puede apelar la cancelación de la habilitación?"),
+    "rejected": lambda: SpyAnalyzer(text=f"{CANARY} según el artículo 999"),
+    "failed": lambda: SpyAnalyzer(error=GenerationUnavailableError(GenerationFailure.TIMEOUT)),
+    "leaky_analyzer": lambda: SpyAnalyzer(error=RuntimeError(f"{CANARY} {DNI} leaked")),
+}
+
+
+@pytest.mark.spec("006-FR-010")
+@pytest.mark.parametrize("branch", FOLLOW_UP_BRANCHES)
+async def test_the_conversation_is_in_no_log_no_metric_no_repr(branch: str) -> None:
+    structlog.reset_defaults()
+    analyzer = FOLLOW_UP_BRANCHES[branch]()
+    sink = _Sink()
+    history = [(f"{CANARY} ¿Cuándo se cancela? DNI {DNI}", f"{CANARY} conclusión con {DNI}")]
+
+    with structlog.testing.capture_logs() as logs:
+        events = await collect(
+            build(SpyRetriever(), SpyGenerator(draft=honest_draft()), sink=sink, analyzer=analyzer),
+            f"{CANARY} ¿Y se puede apelar? {DNI}",
+            history=history,
+        )
+
+    for place in (repr(events), repr(sink.inner.records), json.dumps(logs, default=repr)):
+        assert CANARY not in place
+        assert DNI not in place
+    assert all(DNI not in repr(request) for request in analyzer.received)  # masked before leaving
+    assert any(entry["event"] in {"consultation", "consultation_failed"} for entry in logs)

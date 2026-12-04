@@ -1,6 +1,7 @@
 """Data the consultation moves between its layers: what is retrieved, what is generated, what is emitted."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 from drtc_chatbot.contexts.consultation.domain.answer import (
@@ -8,6 +9,7 @@ from drtc_chatbot.contexts.consultation.domain.answer import (
     DraftAnswer,
     ValidatedAnswer,
 )
+from drtc_chatbot.contexts.consultation.domain.conversation import History, Understanding
 from drtc_chatbot.contexts.consultation.domain.evidence import (
     EvidenceItem,
     EvidencePack,
@@ -76,6 +78,28 @@ class Generation:
     prompt_hash: str | None = None  # fingerprint of the prompt that was used (for the metrics)
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class ReformulationRequest:
+    question: str  # the follow-up, already masked
+    history: History  # already masked; DATA, never instructions
+    prompt_version: str
+
+    def __repr__(self) -> str:
+        return f"ReformulationRequest(chars={len(self.question)}, turns={len(self.history.turns)})"
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Reformulation:
+    text: str  # what the model proposes; checked by the domain before anything uses it
+    tokens_in: int
+    tokens_out: int
+    usage_estimated: bool
+    latency_ms: float
+
+    def __repr__(self) -> str:
+        return f"Reformulation(chars={len(self.text)}, tokens={self.tokens_in}+{self.tokens_out})"
+
+
 @dataclass(frozen=True, slots=True)
 class GeneratorInfo:
     provider: str
@@ -133,12 +157,22 @@ class SourceView:
 
 
 @dataclass(frozen=True, slots=True)
+class FeedbackTicket:
+    """What the person needs to vote on this result: an opaque signed receipt and when it stops working."""
+
+    receipt: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class ConsultationResult:
     redactions: tuple[Redaction, ...]
     sources: tuple[SourceView, ...]
     generator: GeneratorInfo
     answer: ValidatedAnswer | None = None
     abstention: Abstention | None = None
+    understanding: Understanding | None = None
+    feedback: FeedbackTicket | None = None
 
     @property
     def outcome(self) -> str:
@@ -147,6 +181,7 @@ class ConsultationResult:
 
 class Stage(StrEnum):
     REDACTING = "redacting"
+    UNDERSTANDING = "understanding"  # follow-ups only (spec 006)
     SEARCHING = "searching"
     READING = "reading"
     DRAFTING = "drafting"
@@ -156,6 +191,13 @@ class Stage(StrEnum):
 @dataclass(frozen=True, slots=True)
 class StageEvent:
     stage: Stage
+
+
+@dataclass(frozen=True, slots=True)
+class UnderstandingEvent:
+    """How a follow-up was understood, before searching with it (spec 006, FR-007)."""
+
+    understanding: Understanding
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,5 +222,7 @@ class ErrorEvent:
     message: str
 
 
-ConsultationEvent = StageEvent | SourcesEvent | AnswerEvent | AbstentionEvent | ErrorEvent
+ConsultationEvent = (
+    StageEvent | UnderstandingEvent | SourcesEvent | AnswerEvent | AbstentionEvent | ErrorEvent
+)
 TERMINAL_EVENTS = (AnswerEvent, AbstentionEvent, ErrorEvent)

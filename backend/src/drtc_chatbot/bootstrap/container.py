@@ -4,6 +4,7 @@ Dependencies are wired by hand on purpose (ADR-0002): it keeps the wiring explic
 to read. Revisit a DI library (e.g. dishka) only when this file becomes hard to maintain.
 """
 
+import secrets
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from drtc_chatbot.contexts.consultation.application.ports import (
     AnswerGenerator,
     AnswersEvaluationStore,
     GoldenCaseSource,
+    QueryAnalyzer,
 )
 from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import (
     CollectingSink,
@@ -30,6 +32,7 @@ from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import
 )
 from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy
 from drtc_chatbot.contexts.consultation.domain.evaluation import EvalCase
+from drtc_chatbot.contexts.consultation.domain.feedback import FeedbackReceipts
 from drtc_chatbot.contexts.consultation.domain.pricing import estimate_tokens, worst_case_cost
 from drtc_chatbot.contexts.consultation.infrastructure.answers_report_files import (
     AnswersReportFiles,
@@ -40,10 +43,16 @@ from drtc_chatbot.contexts.consultation.infrastructure.attack_gate import (
     run_attack_gate,
 )
 from drtc_chatbot.contexts.consultation.infrastructure.attacks import Attack
+from drtc_chatbot.contexts.consultation.infrastructure.chat_completions_analyzer import (
+    ChatCompletionsQueryAnalyzer,
+)
 from drtc_chatbot.contexts.consultation.infrastructure.chat_completions_generator import (
     ChatCompletionsAnswerGenerator,
 )
 from drtc_chatbot.contexts.consultation.infrastructure.eval_cache import CachingAnswerGenerator
+from drtc_chatbot.contexts.consultation.infrastructure.fake_analyzers import (
+    ContextJoiningAnalyzer,
+)
 from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
     AdversarialAnswerGenerator,
     ExtractiveAnswerGenerator,
@@ -297,6 +306,38 @@ def build_answer_generator(settings: Settings) -> AnswerGenerator | None:
     return None
 
 
+def build_query_analyzer(settings: Settings) -> QueryAnalyzer | None:
+    """Who rewrites follow-ups (spec 006): the same provider as the answers, with its FAST model."""
+    provider = settings.answer_provider
+    if provider == "fake":
+        return ContextJoiningAnalyzer()
+    if provider in {"openai", "gemini"}:
+        key = settings.openai_api_key if provider == "openai" else settings.gemini_api_key
+        if key is None:  # the settings validator already refuses this; kept so the type is honest
+            raise RuntimeError(f"DRTC_ANSWER_PROVIDER={provider} needs its API key")
+        model = settings.openai_fast_model if provider == "openai" else settings.gemini_fast_model
+        return ChatCompletionsQueryAnalyzer(
+            provider,
+            key,
+            model,
+            reasoning_effort=settings.reformulation_reasoning_effort,
+            max_output_tokens=settings.reformulation_max_output_tokens,
+            timeout_seconds=settings.reformulation_timeout_seconds,
+        )
+    return None
+
+
+def build_feedback_receipts(settings: Settings) -> FeedbackReceipts:
+    """Signs the receipts of the votes.
+
+    Without a configured secret (local/test only: the settings refuse it elsewhere) a random one per
+    process: votes for answers given before a restart are refused.
+    """
+    if settings.feedback_secret is not None:
+        return FeedbackReceipts(settings.feedback_secret.get_secret_value().encode())
+    return FeedbackReceipts(secrets.token_bytes(32))
+
+
 _EVALUATION_LIMITS = LimitSettings(
     max_concurrent=1,
     session_per_minute=100_000,
@@ -371,6 +412,7 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             vector_timeout_seconds=vector_timeout_seconds,
         )
 
+    receipts = build_feedback_receipts(settings)
     search = search_use_case(settings.search_vector_timeout_seconds)  # the search page
     consultation_search = search_use_case(settings.answer_search_timeout_seconds)
     ask_question = AskQuestion(
@@ -396,7 +438,12 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             max_output_tokens=settings.answer_max_output_tokens,
             answer_timeout_seconds=settings.answer_timeout_seconds,
             total_timeout_seconds=settings.consultation_total_timeout_seconds,
+            reformulation_timeout_seconds=settings.reformulation_timeout_seconds,
+            reformulation_max_output_tokens=settings.reformulation_max_output_tokens,
         ),
+        analyzer=build_query_analyzer(settings),
+        receipts=receipts,
+        now=clock.now,
     )
     datasets = EvaluationDatasets(settings.evaluation_dir)
     answers_store = AnswersReportFiles(settings.evaluation_dir)

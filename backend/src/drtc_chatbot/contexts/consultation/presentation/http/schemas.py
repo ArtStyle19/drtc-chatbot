@@ -1,5 +1,6 @@
 """HTTP models of the consultation (the public API contract, in Spanish)."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,6 +14,7 @@ from drtc_chatbot.contexts.consultation.application.dto import (
     SourcesEvent,
     SourceView,
     StageEvent,
+    UnderstandingEvent,
 )
 from drtc_chatbot.contexts.consultation.domain.answer import (
     Abstention,
@@ -20,6 +22,7 @@ from drtc_chatbot.contexts.consultation.domain.answer import (
     ValidatedAnswer,
     ValidatedClaim,
 )
+from drtc_chatbot.contexts.consultation.domain.conversation import Understanding
 
 Role = Literal["support", "related"]
 VerificationStatus = Literal[
@@ -34,6 +37,29 @@ AbstentionReasonOut = Literal[
     "provider_failed",
 ]
 RedactionKindOut = Literal["dni", "ruc", "phone", "email", "plate"]
+UnderstandingModeOut = Literal["original", "reformulated", "corrected", "combined"]
+UnderstandingCauseOut = Literal[
+    "rejected_reference",
+    "rejected_number",
+    "empty",
+    "too_long",
+    "failed",
+    "timeout",
+    "not_configured",
+]
+
+
+class PriorTurnIn(BaseModel):
+    # The domain decides the limits (code history_invalid, no echo); these only bound what is parsed.
+    question: str = Field(
+        max_length=20_000,
+        description="La pregunta completa con la que se respondió ese turno (`question.used`), ya ocultada; 1-600 caracteres.",
+    )
+    conclusion: str | None = Field(
+        default=None,
+        max_length=20_000,
+        description="El texto de la Conclusión validada de ese turno (hasta 1.200 caracteres), o null si fue una abstención.",
+    )
 
 
 class ConsultationIn(BaseModel):
@@ -42,6 +68,21 @@ class ConsultationIn(BaseModel):
         max_length=20_000,
         description="La pregunta, de 1 a 600 caracteres. Viaja en el cuerpo, nunca en la dirección.",
     )
+    history: list[PriorTurnIn] = Field(
+        default_factory=list,
+        max_length=20,
+        description=(
+            "La conversación previa de la pestaña (spec 006): hasta 3 turnos, del más antiguo al más reciente. "
+            "Solo orienta la reformulación de una pregunta de seguimiento: nunca es evidencia."
+        ),
+    )
+    standalone: bool = Field(
+        default=False,
+        description="Verdadero si la persona corrigió cómo se entendió su pregunta: se usa tal cual, sin reformular.",
+    )
+
+    def history_pairs(self) -> list[tuple[str, str | None]]:
+        return [(turn.question, turn.conclusion) for turn in self.history]
 
 
 class RedactionOut(BaseModel):
@@ -185,6 +226,37 @@ class AbstentionOut(BaseModel):
         )
 
 
+class QuestionOut(BaseModel):
+    """How the question was understood (spec 006). Both texts are ALREADY masked."""
+
+    model_config = ConfigDict(frozen=True)
+
+    asked: str = Field(
+        description="Lo que escribió la persona, ya ocultado: lo único que el navegador guarda."
+    )
+    used: str = Field(description="La pregunta completa con la que se buscó y se redactó.")
+    mode: UnderstandingModeOut
+    cause: UnderstandingCauseOut | None = Field(
+        description="Por qué no se pudo reformular (solo con `combined`)."
+    )
+
+    @classmethod
+    def from_understanding(cls, understanding: Understanding) -> QuestionOut:
+        return cls(
+            asked=understanding.asked,
+            used=understanding.used,
+            mode=understanding.mode.value,
+            cause=understanding.cause.value if understanding.cause else None,
+        )
+
+
+class FeedbackTicketOut(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    receipt: str = Field(description="Comprobante firmado para votar este resultado (opaco).")
+    expires_at: datetime = Field(description="Hasta cuándo se puede votar (24 horas).")
+
+
 class GeneratorOut(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -205,6 +277,12 @@ class ConsultationOut(BaseModel):
     answer: AnswerOut | None
     abstention: AbstentionOut | None
     generator: GeneratorOut
+    question: QuestionOut | None = Field(
+        default=None, description="Cómo se entendió la pregunta (ya ocultada)."
+    )
+    feedback: FeedbackTicketOut | None = Field(
+        default=None, description="Para votar este resultado (spec 006)."
+    )
 
     @classmethod
     def from_result(cls, result: ConsultationResult, request_id: str | None) -> ConsultationOut:
@@ -222,6 +300,18 @@ class ConsultationOut(BaseModel):
                 model=result.generator.model,
                 demo=result.generator.demo,
             ),
+            question=(
+                QuestionOut.from_understanding(result.understanding)
+                if result.understanding
+                else None
+            ),
+            feedback=(
+                FeedbackTicketOut(
+                    receipt=result.feedback.receipt, expires_at=result.feedback.expires_at
+                )
+                if result.feedback
+                else None
+            ),
         )
 
 
@@ -232,7 +322,18 @@ class StageEventOut(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     type: Literal["stage"] = "stage"
-    stage: Literal["redacting", "searching", "reading", "drafting", "validating"]
+    stage: Literal["redacting", "understanding", "searching", "reading", "drafting", "validating"]
+
+
+class UnderstandingEventOut(BaseModel):
+    """How a follow-up was understood, before searching with it (spec 006). Already masked."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["understanding"] = "understanding"
+    question: str
+    mode: UnderstandingModeOut
+    cause: UnderstandingCauseOut | None
 
 
 class SourcesEventOut(BaseModel):
@@ -262,16 +363,35 @@ class ErrorEventOut(BaseModel):
 
 
 ConsultationEventOut = Annotated[
-    StageEventOut | SourcesEventOut | AnswerEventOut | AbstentionEventOut | ErrorEventOut,
+    StageEventOut
+    | UnderstandingEventOut
+    | SourcesEventOut
+    | AnswerEventOut
+    | AbstentionEventOut
+    | ErrorEventOut,
     Field(discriminator="type"),
 ]
 
 
 def to_event_out(
     event: ConsultationEvent, request_id: str | None
-) -> StageEventOut | SourcesEventOut | AnswerEventOut | AbstentionEventOut | ErrorEventOut:
+) -> (
+    StageEventOut
+    | UnderstandingEventOut
+    | SourcesEventOut
+    | AnswerEventOut
+    | AbstentionEventOut
+    | ErrorEventOut
+):
     if isinstance(event, StageEvent):
         return StageEventOut(stage=event.stage.value)
+    if isinstance(event, UnderstandingEvent):
+        understood = event.understanding
+        return UnderstandingEventOut(
+            question=understood.used,
+            mode=understood.mode.value,
+            cause=understood.cause.value if understood.cause else None,
+        )
     if isinstance(event, SourcesEvent):
         return SourcesEventOut(
             sources=[SourceOut.from_view(s) for s in event.sources],

@@ -33,6 +33,15 @@ class ConsultationMetrics:
     question_chars: int = 0
     degraded: tuple[str, ...] = ()
     gate1_observed: bool = False
+    # Follow-ups (spec 006): how the question was understood and what the rewrite cost, apart.
+    follow_up: bool = False
+    history_turns: int = 0
+    understanding: str | None = None  # original | reformulated | corrected | combined
+    understanding_cause: str | None = None
+    reformulation_failure: str | None = None  # GenerationFailure code of the analyzer
+    reformulation_tokens_in: int | None = None
+    reformulation_tokens_out: int | None = None
+    reformulation_cost_usd: float | None = None
 
     def as_fields(self) -> dict[str, object]:
         return asdict(self)

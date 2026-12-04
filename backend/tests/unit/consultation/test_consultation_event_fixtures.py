@@ -31,6 +31,7 @@ def test_every_state_of_the_screen_has_a_capture() -> None:
     assert set(STREAMS) == {
         "answer", "partial", "outOfScope", "outOfScopeWithDni", "insufficientEvidence",
         "unsupportedClaims", "searchDegraded", "providerFailed", "error",
+        "followUp", "followUpCombined",
     }  # fmt: skip
 
 

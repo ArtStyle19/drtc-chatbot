@@ -33,7 +33,10 @@ _DISCONNECT_POLL_SECONDS = 0.25
 
 _PROBLEMS: dict[int | str, dict[str, Any]] = {
     422: {
-        "description": "La pregunta está vacía o supera los 600 caracteres (`question_invalid`)."
+        "description": (
+            "La pregunta está vacía o supera los 600 caracteres (`question_invalid`), o la conversación "
+            "previa no respeta sus límites (`history_invalid`). Nunca se repite el texto."
+        )
     },
     429: {
         "description": (
@@ -99,7 +102,9 @@ async def last_event(
 async def consult(
     body: ConsultationIn, request: Request, actor: CurrentActor, use_cases: Consultation
 ) -> ConsultationOut | Response:
-    stream = use_cases.ask_question.execute(actor, body.question)
+    stream = use_cases.ask_question.execute(
+        actor, body.question, history=body.history_pairs(), standalone=body.standalone
+    )
     event = await last_event(stream, request)
     request_id = getattr(request.state, "request_id", None)
     if event is None:
@@ -116,7 +121,8 @@ async def consult(
     summary="Preguntar con avance por etapas (SSE)",
     description=(
         "Mismo resultado que `POST /consultations`, pero con avance: cada evento es una línea `data:` con un "
-        "JSON que lleva `type` (`stage`, `sources`, `answer`, `abstention` o `error`). Orden: etapas y "
+        "JSON que lleva `type` (`stage`, `understanding`, `sources`, `answer`, `abstention` o `error`). "
+        "En una pregunta de seguimiento, `understanding` dice con qué pregunta completa se buscará. Orden: etapas y "
         "`sources` (solo citas, antes de redactar) y **exactamente un** evento final. La respuesta no se "
         "transmite por palabras: se revela completa y ya validada. Cerrar la conexión cancela el trabajo y la "
         "llamada al proveedor. Una pregunta inválida o un límite excedido se responden como error HTTP normal "
