@@ -60,9 +60,9 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 
 ## S6 · Votos en pantalla [US2]
 
-- [ ] T021 `FeedbackApi` y estado del voto por turno (guardado en la conversación); `FeedbackButtons` (👍 un clic, 👎 con motivos
+- [x] T021 `FeedbackApi` y estado del voto por turno (guardado en la conversación); `FeedbackButtons` (👍 un clic, 👎 con motivos
   según el resultado, cambiar, vencido, fallo con reintento)
-- [ ] T022 Playwright + axe de los votos
+- [x] T022 Playwright + axe de los votos
 
 ## S7 · Corridas reales y cierre
 

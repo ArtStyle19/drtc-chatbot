@@ -44,6 +44,14 @@
               (retried)="store.retry()"
             />
           }
+          @if (turn.result.feedback) {
+            <drtc-feedback-buttons
+              [outcome]="outcomeOf(turn)"
+              [followUp]="!!turn.result.question && turn.result.question.mode !== 'original'"
+              [vote]="turn.vote"
+              (voted)="store.vote(turn.id, $event.rating, $event.reason)"
+            />
+          }
         </li>
       }
     </ol>

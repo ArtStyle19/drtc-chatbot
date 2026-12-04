@@ -8,7 +8,8 @@ import {
   withState,
 } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { catchError, EMPTY, finalize, pipe, switchMap, tap } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { catchError, EMPTY, finalize, mergeMap, pipe, switchMap, tap } from 'rxjs';
 
 import {
   Consultation,
@@ -17,12 +18,21 @@ import {
   ConsultationRequest,
   ConsultationSource,
   ConsultationStage,
+  FeedbackReason,
+  Rating,
   UnderstandingEvent,
 } from '../../../core/api/models';
 import { toUserMessage } from '../../../core/http/problem-details';
 import { ConsultationApi } from './consultation-api';
-import { ConversationTurn, historyOf, MAX_KEPT_TURNS, MAX_PRIOR_TURNS } from './conversation';
+import {
+  ConversationTurn,
+  historyOf,
+  MAX_KEPT_TURNS,
+  MAX_PRIOR_TURNS,
+  TurnVote,
+} from './conversation';
 import { ConversationStorage } from './conversation-storage';
+import { FeedbackApi } from './feedback-api';
 
 /** The server's own limit for a question (backend MAX_QUESTION_CHARS). */
 export const MAX_QUESTION_LENGTH = 600;
@@ -94,8 +104,32 @@ export const ConsultationStore = signalStore(
     beyondContext: computed(() => store.turns().length > MAX_PRIOR_TURNS),
   })),
   withMethods((store, api = inject(ConsultationApi), storage = inject(ConversationStorage)) => {
+    const feedback = inject(FeedbackApi);
     let lastRequest: ConsultationRequest | null = null;
     let nextId = 1;
+
+    function setVote(id: number, vote: TurnVote): void {
+      const turns = store.turns().map((turn) => (turn.id === id ? { ...turn, vote } : turn));
+      patchState(store, { turns });
+      storage.save(turns);
+    }
+
+    const sendVote = rxMethod<{ id: number; receipt: string; vote: TurnVote }>(
+      pipe(
+        mergeMap(({ id, receipt, vote }) =>
+          feedback.vote({ receipt, rating: vote.rating, reason: vote.reason }).pipe(
+            tap(() => setVote(id, { ...vote, status: 'sent' })),
+            catchError((error: unknown) => {
+              const expired =
+                error instanceof HttpErrorResponse &&
+                (error.error as { code?: string } | null)?.code === 'receipt_expired';
+              setVote(id, { ...vote, status: expired ? 'expired' : 'failed' });
+              return EMPTY;
+            }),
+          ),
+        ),
+      ),
+    );
 
     function finish(result: Consultation): void {
       const asked = result.question?.asked ?? lastRequest?.question ?? '';
@@ -187,6 +221,22 @@ export const ConsultationStore = signalStore(
       reset(): void {
         lastRequest = null;
         patchState(store, current);
+      },
+      /**
+       * 👍 or 👎 with a reason on one turn (spec 006). The receipt the server signed with that result goes back;
+       * nothing of what was asked or answered. Voting again replaces the vote.
+       */
+      vote(id: number, rating: Rating, reason: FeedbackReason | null = null): void {
+        const turn = store.turns().find((t) => t.id === id);
+        const receipt = turn?.result.feedback?.receipt;
+        if (!turn || !receipt || turn.vote?.status === 'expired') return;
+        const vote: TurnVote = {
+          rating,
+          reason: rating === 'up' ? null : reason,
+          status: 'sending',
+        };
+        setVote(id, vote);
+        sendVote({ id, receipt, vote });
       },
       /** «Nueva conversación»: forget everything, here and in the tab's storage. */
       newConversation(): void {

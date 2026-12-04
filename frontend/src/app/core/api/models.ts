@@ -56,6 +56,10 @@ export type ConsultationQuestion = Schemas['QuestionOut'];
 export type UnderstandingMode = ConsultationQuestion['mode'];
 export type UnderstandingCause = NonNullable<ConsultationQuestion['cause']>;
 export type FeedbackTicket = Schemas['FeedbackTicketOut'];
+export type FeedbackRequest = Schemas['FeedbackIn'];
+export type FeedbackRecorded = Schemas['FeedbackOut'];
+export type Rating = FeedbackRequest['rating'];
+export type FeedbackReason = NonNullable<FeedbackRequest['reason']>;
 
 // ---- cited answers: the events of POST /api/v1/consultations/stream (each one a `data:` line with a `type`)
 export type StageEvent = Schemas['StageEventOut'];

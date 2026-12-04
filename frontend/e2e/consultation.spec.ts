@@ -403,6 +403,86 @@ test.describe('Preguntas de seguimiento (spec 006)', () => {
   });
 });
 
+test.describe('Votos (spec 006)', () => {
+  test.skip(useRealApi, 'Mocked scenarios; the real backend has its own block at the end');
+
+  async function mockVotes(page: Page, status = 200): Promise<string[]> {
+    const votes: string[] = [];
+    await page.route('**/api/v1/consultations/feedback', (route) => {
+      votes.push(route.request().postData() ?? '');
+      const body = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
+      return status === 200
+        ? route.fulfill({
+            json: {
+              rating: body['rating'],
+              reason: body['reason'] ?? null,
+              changeable_until: '2026-12-05T15:00:00Z',
+            },
+          })
+        : route.fulfill({
+            status,
+            contentType: 'application/problem+json',
+            json: { status, code: 'receipt_expired', detail: 'Ya no se puede votar.' },
+          });
+    });
+    return votes;
+  }
+
+  test('👍 is one click and 👎 asks a reason; only the receipt and codes are sent', async ({
+    page,
+  }) => {
+    await mockConsultation(page, 'answer');
+    const votes = await mockVotes(page);
+    await ask(page, `${QUESTION} Mi DNI es 45678912`);
+
+    await page.getByRole('button', { name: 'Sí' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'su voto quedó registrado' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'No' }).click();
+    await page.getByRole('radio', { name: 'La cita no respalda lo que dice' }).check();
+    await expectNoSeriousViolations(page);
+    await page.getByRole('button', { name: 'Enviar' }).click();
+    await expect(page.getByRole('button', { name: 'No' })).toHaveAttribute('aria-pressed', 'true');
+
+    expect(votes).toHaveLength(2);
+    for (const vote of votes) {
+      const sent = JSON.parse(vote) as Record<string, unknown>;
+      expect(Object.keys(sent).sort()).toEqual(['rating', 'reason', 'receipt']);
+      expect(vote).not.toContain('45678912');
+      expect(vote).not.toContain('habilitación');
+    }
+    expect(JSON.parse(votes[1])).toMatchObject({ rating: 'down', reason: 'citation_wrong' });
+  });
+
+  test('an abstention can be voted with its own reasons', async ({ page }) => {
+    await mockConsultation(page, 'outOfScope');
+    await mockVotes(page);
+    await ask(page);
+
+    await page.getByRole('button', { name: 'No' }).click();
+    await expect(
+      page.getByRole('radio', { name: 'No respondió, pero la norma sí lo trata' }),
+    ).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'La cita no respalda lo que dice' })).toHaveCount(
+      0,
+    );
+  });
+
+  test('an expired result says it can no longer be voted', async ({ page }) => {
+    await mockConsultation(page, 'answer');
+    await mockVotes(page, 422);
+    await ask(page);
+
+    await page.getByRole('button', { name: 'Sí' }).click();
+
+    await expect(page.getByText('pasaron más de 24 horas')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sí' })).toBeDisabled();
+  });
+});
+
 test.describe('Consultas contra el backend real', () => {
   // cd backend && uv run python -m tests.support.demo_server --port 8000 --delay 3   (test database)
   test.skip(!useRealApi, 'Needs E2E_REAL_API=1 and the demo backend (tests.support.demo_server)');
@@ -430,6 +510,16 @@ test.describe('Consultas contra el backend real', () => {
       /\/biblioteca\/(ley-27181|ds-017-2009-mtc|tuo-ley-27444)\?p=/,
     );
     await expect(page.getByText('Modo demostración')).toBeVisible();
+    await expectNoSeriousViolations(page);
+
+    // Spec 006: a follow-up goes with the conversation, and a vote reaches the real table.
+    await page.getByRole('button', { name: 'Sí' }).click();
+    await expect(page.getByText('su voto quedó registrado')).toBeVisible();
+    await askNext(page, '¿Y se puede apelar?');
+    await expect(page.getByText(/Entendí su pregunta como:/)).toContainText('sobre:', {
+      timeout: 30_000,
+    });
+    await expect(page.locator('.thread > li')).toHaveCount(2, { timeout: 30_000 });
     await expectNoSeriousViolations(page);
   });
 });

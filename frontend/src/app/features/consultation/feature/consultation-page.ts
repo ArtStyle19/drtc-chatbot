@@ -20,6 +20,7 @@ import { AbstentionNotice } from '../ui/abstention-notice/abstention-notice';
 import { AnswerCard } from '../ui/answer-card/answer-card';
 import { SourcesList } from '../ui/sources-list/sources-list';
 import { StageProgress } from '../ui/stage-progress/stage-progress';
+import { FeedbackButtons, VotedOutcome } from '../ui/feedback-buttons/feedback-buttons';
 import { UnderstoodNote } from '../ui/understood-note/understood-note';
 
 const REDACTION_LABELS: Record<string, string> = {
@@ -44,7 +45,14 @@ const EXAMPLES: readonly string[] = [
  */
 @Component({
   selector: 'drtc-consultation-page',
-  imports: [AbstentionNotice, AnswerCard, SourcesList, StageProgress, UnderstoodNote],
+  imports: [
+    AbstentionNotice,
+    AnswerCard,
+    FeedbackButtons,
+    SourcesList,
+    StageProgress,
+    UnderstoodNote,
+  ],
   providers: [ConsultationStore],
   templateUrl: './consultation-page.html',
   styleUrl: './consultation-page.css',
@@ -75,6 +83,12 @@ export class ConsultationPage {
   protected handoverOf(turn: ConversationTurn): string {
     if (turn.result.redactions.length > 0) return '';
     return turn.result.question?.used ?? turn.asked;
+  }
+
+  protected outcomeOf(turn: ConversationTurn): VotedOutcome {
+    const answer = turn.result.answer;
+    if (!answer) return 'abstention';
+    return answer.omitted_claims > 0 ? 'partial' : 'answer';
   }
 
   /** «Se ocultaron 2 datos personales (DNI, placa)»: counts and kinds only, never what was hidden. */

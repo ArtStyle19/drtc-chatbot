@@ -7,6 +7,8 @@ import { ConsultationApi } from './consultation-api';
 import { ConsultationStore } from './consultation.store';
 import { ConversationTurn } from './conversation';
 import { ConversationStorage } from './conversation-storage';
+import { FeedbackApi } from './feedback-api';
+import { FeedbackRecorded, FeedbackRequest } from '../../../core/api/models';
 import { SOURCE } from '../testing';
 
 const ANSWER: AnswerEvent = {
@@ -46,6 +48,18 @@ class FakeApi {
   }
 }
 
+class FakeFeedback {
+  readonly sent: FeedbackRequest[] = [];
+  readonly replies: Subscriber<FeedbackRecorded>[] = [];
+
+  vote(request: FeedbackRequest): Observable<FeedbackRecorded> {
+    this.sent.push(request);
+    return new Observable<FeedbackRecorded>((subscriber) => {
+      this.replies.push(subscriber);
+    });
+  }
+}
+
 /** The tab's storage, in memory: what was saved last, and what a reload would find. */
 class MemoryStorage {
   saved: ConversationTurn[] = [];
@@ -66,16 +80,19 @@ class MemoryStorage {
 describe('ConsultationStore', () => {
   let api: FakeApi;
   let storage: MemoryStorage;
+  let feedback: FakeFeedback;
   let store: InstanceType<typeof ConsultationStore>;
 
   beforeEach(() => {
     api = new FakeApi();
     storage = new MemoryStorage();
+    feedback = new FakeFeedback();
     TestBed.configureTestingModule({
       providers: [
         ConsultationStore,
         { provide: ConsultationApi, useValue: api },
         { provide: ConversationStorage, useValue: storage },
+        { provide: FeedbackApi, useValue: feedback },
       ],
     });
     store = TestBed.inject(ConsultationStore);
@@ -343,5 +360,55 @@ describe('ConsultationStore', () => {
     const reloaded = TestBed.runInInjectionContext(() => new ConsultationStore());
 
     expect(reloaded.turns().map((t) => t.asked)).toEqual(['¿Primera?']);
+  });
+
+  // ------------------------------------------------------------------------------------- votes (spec 006)
+  function votable(): number {
+    store.ask('¿Algo?');
+    api.calls.at(-1)!.subscriber.next({
+      ...answered('¿Algo?', 'C.'),
+      feedback: { receipt: 'RECIBO.FIRMA', expires_at: '2026-12-05T15:00:00Z' },
+    });
+    return store.turns().at(-1)!.id;
+  }
+
+  it('a vote sends the receipt of the result and only codes, and is kept with the turn', () => {
+    const id = votable();
+
+    store.vote(id, 'down', 'incomplete');
+    expect(store.turns()[0].vote?.status).toBe('sending');
+    feedback.replies[0].next({ rating: 'down', reason: 'incomplete', changeable_until: 'x' });
+
+    expect(feedback.sent).toEqual([
+      { receipt: 'RECIBO.FIRMA', rating: 'down', reason: 'incomplete' },
+    ]);
+    expect(store.turns()[0].vote).toEqual({ rating: 'down', reason: 'incomplete', status: 'sent' });
+    expect(storage.saved[0].vote?.status).toBe('sent');
+  });
+
+  it('a thumbs up never carries a reason; a failed vote says so and an expired one stops', () => {
+    const id = votable();
+
+    store.vote(id, 'up', 'other');
+    expect(feedback.sent[0].reason).toBeNull();
+    feedback.replies[0].error(new HttpErrorResponse({ status: 0 }));
+    expect(store.turns()[0].vote?.status).toBe('failed');
+
+    store.vote(id, 'up');
+    feedback.replies[1].error(
+      new HttpErrorResponse({ status: 422, error: { code: 'receipt_expired' } }),
+    );
+    store.vote(id, 'down', 'other');
+
+    expect(store.turns()[0].vote?.status).toBe('expired');
+    expect(feedback.sent).toHaveLength(2); // nothing more is sent for an expired result
+  });
+
+  it('a result without a receipt cannot be voted', () => {
+    finishTurn('¿Sin recibo?');
+
+    store.vote(store.turns()[0].id, 'up');
+
+    expect(feedback.sent).toEqual([]);
   });
 });
