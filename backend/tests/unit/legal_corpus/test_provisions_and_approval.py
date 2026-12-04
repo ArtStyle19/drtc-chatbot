@@ -102,7 +102,9 @@ def test_settings_default_to_auto_dev_locally_and_manual_when_protected() -> Non
         == "auto_dev"
     )
     assert (
-        Settings(_env_file=None, environment=Environment.PRODUCTION).ingestion_approval_policy
+        Settings(
+            _env_file=None, environment=Environment.PRODUCTION, feedback_secret="f" * 48
+        ).ingestion_approval_policy
         == "manual"
     )
 

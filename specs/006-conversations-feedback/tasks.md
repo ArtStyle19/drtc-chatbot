@@ -15,7 +15,7 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 - [x] T003 [P] `evaluation/datasets/follow-ups.{schema.json,jsonl}`: ≥ 15 conversaciones borrador sobre pares del golden set (turno
   previo con su conclusión, seguimiento dependiente, pregunta completa esperada, disposición esperada); prueba de coherencia con el
   corpus (`docker`)
-- [ ] T004 [P] Configuración: `gemini_fast_model`, `openai_fast_model`, `reformulation_timeout_seconds`, `feedback_secret`
+- [x] T004 [P] Configuración: `gemini_fast_model`, `openai_fast_model`, `reformulation_timeout_seconds`, `feedback_secret`
   (obligatorio en staging/producción), `feedback_rate_per_minute`; `.env.example`
 
 ## S1 · Dominio (TDD)

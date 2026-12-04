@@ -40,6 +40,8 @@ class Settings(BaseSettings):
         env_file=("../.env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        # A refused setting must not print what was received: it can hold an API key or a secret.
+        hide_input_in_errors=True,
     )
 
     app_name: str = "DRTC Puno - Asistente normativo"
@@ -116,6 +118,21 @@ class Settings(BaseSettings):
     # In production an external provider receives text: the operator acknowledges its policy.
     ai_data_policy_accepted: bool = False
 
+    # --- follow-up questions and votes (spec 006) -------------------------------------------------
+    # A follow-up is rewritten to stand on its own by a FAST model of the same provider, only when
+    # there is an earlier conversation. Both are the cheapest models with a known price
+    # (pricing.py).
+    openai_fast_model: str = "gpt-6-luna"
+    gemini_fast_model: str = "gemini-3.5-flash-lite"
+    reformulation_reasoning_effort: str = "minimal"  # accepted by both providers
+    reformulation_max_output_tokens: int = Field(default=1_000, ge=200)
+    reformulation_timeout_seconds: float = Field(default=6.0, gt=0)  # no retry: degrading is better
+    # Signs the receipts votes come back with. Unset: a random one per process in local/test (votes
+    # for answers given before a restart are refused); required in staging/production, and the SAME
+    # in every replica.
+    feedback_secret: SecretStr | None = None
+    feedback_rate_per_minute: int = Field(default=20, ge=1)
+
     @model_validator(mode="after")
     def _check_answer_provider(self) -> Self:
         protected = self.environment in {Environment.STAGING, Environment.PRODUCTION}
@@ -134,6 +151,14 @@ class Settings(BaseSettings):
                     f"valid for {provider}: "
                     f"use one of {', '.join(sorted(allowed))}"
                 )
+        if (
+            self.reformulation_reasoning_effort
+            not in _REASONING_EFFORTS["gemini"] & (_REASONING_EFFORTS["openai"])
+        ):
+            raise ValueError(
+                "DRTC_REFORMULATION_REASONING_EFFORT must be one that both providers accept: "
+                + ", ".join(sorted(_REASONING_EFFORTS["gemini"] & _REASONING_EFFORTS["openai"]))
+            )
         if (
             provider in {"openai", "gemini"}
             and self.environment is Environment.PRODUCTION
@@ -172,4 +197,14 @@ class Settings(BaseSettings):
             )
         if self.ingestion_approval_policy is None:
             self.ingestion_approval_policy = "manual" if protected else "auto_dev"
+        return self
+
+    @model_validator(mode="after")
+    def _check_feedback_secret(self) -> Self:
+        protected = self.environment in {Environment.STAGING, Environment.PRODUCTION}
+        secret = self.feedback_secret.get_secret_value() if self.feedback_secret else None
+        if secret is None and protected:
+            raise ValueError("DRTC_FEEDBACK_SECRET is required in staging and production")
+        if secret is not None and len(secret.encode()) < 32:  # noqa: PLR2004 - FeedbackReceipts' minimum
+            raise ValueError("DRTC_FEEDBACK_SECRET needs at least 32 characters")
         return self
