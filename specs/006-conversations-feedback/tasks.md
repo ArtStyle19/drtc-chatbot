@@ -8,10 +8,10 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 
 ## S0 · Preparación
 
-- [ ] T001 Fallo latente de la 005 (R4): `retrieval.domain.query.MAX_QUERY_CHARS = 600`; el cuadro de búsqueda y la búsqueda por
+- [x] T001 Fallo latente de la 005 (R4): `retrieval.domain.query.MAX_QUERY_CHARS = 600`; el cuadro de búsqueda y la búsqueda por
   referencia conservan 300 con `SEARCH_BOX_MAX_CHARS`; prueba de regresión: una consulta de 450 caracteres llega a buscar y no
   termina en `internal_error`; `/search` sigue rechazando 301
-- [ ] T002 [P] ADR-0016 propuesta y fila en el índice
+- [x] T002 [P] ADR-0016 propuesta y fila en el índice
 - [ ] T003 [P] `evaluation/datasets/follow-ups.{schema.json,jsonl}`: ≥ 15 conversaciones borrador sobre pares del golden set (turno
   previo con su conclusión, seguimiento dependiente, pregunta completa esperada, disposición esperada); prueba de coherencia con el
   corpus (`docker`)

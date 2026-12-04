@@ -7,7 +7,7 @@ import { SearchResponse } from '../../../core/api/models';
 import { toUserMessage } from '../../../core/http/problem-details';
 import { SearchApi, SearchParams } from './search-api';
 
-/** The server's own limit for a text (backend MAX_QUERY_CHARS). */
+/** The server's own limit for the search box (backend SEARCH_BOX_MAX_CHARS). */
 export const MAX_SEARCH_LENGTH = 300;
 export const SEARCH_PAGE_SIZE = 20;
 

@@ -6,7 +6,7 @@ import structlog
 from fastapi import APIRouter, Query, Request
 
 from drtc_chatbot.contexts.retrieval.application.dto import SearchMode
-from drtc_chatbot.contexts.retrieval.domain.query import MAX_QUERY_CHARS
+from drtc_chatbot.contexts.retrieval.domain.query import SEARCH_BOX_MAX_CHARS
 from drtc_chatbot.contexts.retrieval.presentation.http.dependencies import Retrieval
 from drtc_chatbot.contexts.retrieval.presentation.http.search_schemas import SearchOut
 from drtc_chatbot.shared_kernel.presentation.http import CurrentActor
@@ -34,7 +34,7 @@ async def search(
     use_cases: Retrieval,
     q: Annotated[
         str,
-        Query(min_length=1, max_length=MAX_QUERY_CHARS, description="Lo que se busca."),
+        Query(min_length=1, max_length=SEARCH_BOX_MAX_CHARS, description="Lo que se busca."),
     ],
     limit: Annotated[int, Query(ge=1, le=30, description="Unidades de lectura a devolver.")] = 10,
     instrument: Annotated[

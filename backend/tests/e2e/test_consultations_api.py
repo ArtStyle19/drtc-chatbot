@@ -130,3 +130,28 @@ async def test_without_the_meaning_search_nothing_is_written(full_corpus: str) -
 
     assert body["abstention"]["reason"] == "search_degraded"
     assert body["answer"] is None and {s["role"] for s in body["sources"]} == {"related"}
+
+
+@pytest.mark.spec("005-FR-001")
+async def test_a_question_longer_than_the_search_box_is_answered_and_keeps_its_reference(
+    full_corpus: str,
+) -> None:
+    # Spec 006, R4: the search accepted 300 characters and a 301-600 character question ended in an error.
+    context = (
+        " El vehículo fue intervenido en una carretera de la región, el conductor presentó sus descargos por"
+        " escrito y la empresa quiere saber qué dice la norma antes de decidir cómo actuar en este caso."
+    )
+    question = ("¿Qué establece el artículo 99 del RENAT?" + context * 4)[:450]
+    async with open_stack(full_corpus, embedding_provider="fake", answer_provider="fake") as (
+        client,
+        container,
+    ):
+        await prepared(container)
+
+        response = await client.post(URL, json={"question": question})
+        body = response.json()
+
+    assert len(question) == 450
+    assert response.status_code == 200, response.text
+    assert body["outcome"] == "answer"
+    assert any(s["path"].startswith("articulo:99") for s in body["sources"])

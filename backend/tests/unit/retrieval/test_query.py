@@ -32,5 +32,5 @@ def test_the_limit_is_measured_on_the_cleaned_text() -> None:
     assert (
         validate_query(" " + "x" * MAX_QUERY_CHARS + "  ") == "x" * MAX_QUERY_CHARS
     )  # spaces do not count
-    with pytest.raises(InvariantViolationError, match="longer than 300"):
+    with pytest.raises(InvariantViolationError, match="longer than 600"):
         validate_query("x" * (MAX_QUERY_CHARS + 1))

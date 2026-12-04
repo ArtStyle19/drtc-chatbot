@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from drtc_chatbot.contexts.retrieval.application.lookup_reference import MAX_QUERY_LENGTH
+from drtc_chatbot.contexts.retrieval.domain.query import SEARCH_BOX_MAX_CHARS
 from drtc_chatbot.contexts.retrieval.presentation.http.dependencies import Retrieval
 from drtc_chatbot.contexts.retrieval.presentation.http.schemas import LookupOut
 from drtc_chatbot.shared_kernel.presentation.http import CurrentActor
@@ -29,7 +29,7 @@ async def lookup(
         str,
         Query(
             min_length=1,
-            max_length=MAX_QUERY_LENGTH,
+            max_length=SEARCH_BOX_MAX_CHARS,
             description="Referencia escrita por la persona.",
         ),
     ],
