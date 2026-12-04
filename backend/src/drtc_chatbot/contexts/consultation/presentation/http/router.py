@@ -5,7 +5,7 @@ import contextlib
 from collections.abc import AsyncIterable, AsyncIterator
 from typing import Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.sse import EventSourceResponse
 
 from drtc_chatbot.contexts.consultation.application.dto import (
@@ -14,6 +14,7 @@ from drtc_chatbot.contexts.consultation.application.dto import (
     AnswerEvent,
     ConsultationEvent,
 )
+from drtc_chatbot.contexts.consultation.domain.feedback import FeedbackReason, Rating
 from drtc_chatbot.contexts.consultation.presentation.http.dependencies import (
     Consultation,
     PreparedQuestion,
@@ -22,6 +23,8 @@ from drtc_chatbot.contexts.consultation.presentation.http.schemas import (
     ConsultationEventOut,
     ConsultationIn,
     ConsultationOut,
+    FeedbackIn,
+    FeedbackOut,
     to_event_out,
 )
 from drtc_chatbot.shared_kernel.presentation.http import CurrentActor
@@ -113,6 +116,44 @@ async def consult(
         return ConsultationOut.from_result(event.result, request_id)
     assert isinstance(event, TERMINAL_EVENTS)  # noqa: S101 - the error terminal event
     raise RuntimeError("The consultation ended in an unexpected error")
+
+
+@router.post(
+    "/feedback",
+    response_model=FeedbackOut,
+    summary="Votar un resultado (👍 / 👎 con motivo)",
+    description=(
+        "Registra un voto sobre una respuesta o una abstención, con el comprobante `feedback.receipt` que "
+        "trajo ese resultado. Se guardan el voto, el motivo y los datos técnicos del comprobante (resultado, "
+        "proveedor, modelo); **nunca** la pregunta ni la respuesta. Votar otra vez reemplaza el voto. El "
+        "comprobante vence a las 24 horas."
+    ),
+    responses={
+        422: {
+            "description": (
+                "`receipt_invalid` (comprobante alterado o ajeno), `receipt_expired` o `feedback_invalid` "
+                "(👎 sin motivo, 👍 con motivo, o un motivo que no corresponde al resultado)."
+            )
+        },
+        429: {"description": "`feedback_rate_limited` (con `Retry-After`)."},
+        503: {"description": "Los votos no están disponibles en este servidor."},
+    },
+)
+async def vote(body: FeedbackIn, actor: CurrentActor, use_cases: Consultation) -> FeedbackOut:
+    record = use_cases.record_feedback
+    if record is None:
+        raise HTTPException(status_code=503, detail="Los votos no están disponibles.")
+    recorded = await record.execute(
+        actor,
+        body.receipt,
+        Rating(body.rating),
+        FeedbackReason(body.reason) if body.reason else None,
+    )
+    return FeedbackOut(
+        rating=recorded.rating.value,
+        reason=recorded.reason.value if recorded.reason else None,
+        changeable_until=recorded.changeable_until,
+    )
 
 
 @router.post(

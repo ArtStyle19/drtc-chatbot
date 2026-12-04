@@ -773,6 +773,87 @@
         "title": "EvidenceStateOut",
         "type": "object"
       },
+      "FeedbackIn": {
+        "description": "A vote on one result (spec 006). Nothing of what was asked or answered travels or is kept.",
+        "properties": {
+          "rating": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "citation_wrong",
+                  "incomplete",
+                  "not_answered",
+                  "abstained_wrongly",
+                  "misunderstood",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Obligatorio con `down`, prohibido con `up`.",
+            "title": "Reason"
+          },
+          "receipt": {
+            "description": "El comprobante `feedback.receipt` del resultado.",
+            "maxLength": 2048,
+            "title": "Receipt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt",
+          "rating"
+        ],
+        "title": "FeedbackIn",
+        "type": "object"
+      },
+      "FeedbackOut": {
+        "properties": {
+          "changeable_until": {
+            "description": "Hasta cuándo se puede cambiar el voto.",
+            "format": "date-time",
+            "title": "Changeable Until",
+            "type": "string"
+          },
+          "rating": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "rating",
+          "reason",
+          "changeable_until"
+        ],
+        "title": "FeedbackOut",
+        "type": "object"
+      },
       "FeedbackTicketOut": {
         "properties": {
           "expires_at": {
@@ -2571,6 +2652,47 @@
           }
         },
         "summary": "Preguntar y recibir una respuesta con citas validadas",
+        "tags": [
+          "Consultas con respuesta"
+        ]
+      }
+    },
+    "/api/v1/consultations/feedback": {
+      "post": {
+        "description": "Registra un voto sobre una respuesta o una abstención, con el comprobante `feedback.receipt` que trajo ese resultado. Se guardan el voto, el motivo y los datos técnicos del comprobante (resultado, proveedor, modelo); **nunca** la pregunta ni la respuesta. Votar otra vez reemplaza el voto. El comprobante vence a las 24 horas.",
+        "operationId": "vote_api_v1_consultations_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "`receipt_invalid` (comprobante alterado o ajeno), `receipt_expired` o `feedback_invalid` (👎 sin motivo, 👍 con motivo, o un motivo que no corresponde al resultado)."
+          },
+          "429": {
+            "description": "`feedback_rate_limited` (con `Retry-After`)."
+          },
+          "503": {
+            "description": "Los votos no están disponibles en este servidor."
+          }
+        },
+        "summary": "Votar un resultado (👍 / 👎 con motivo)",
         "tags": [
           "Consultas con respuesta"
         ]

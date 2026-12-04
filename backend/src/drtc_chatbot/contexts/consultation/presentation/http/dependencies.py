@@ -8,6 +8,7 @@ from drtc_chatbot.contexts.consultation.application.ask_question import (
     AskQuestion,
     PreparedConsultation,
 )
+from drtc_chatbot.contexts.consultation.application.record_feedback import RecordFeedback
 from drtc_chatbot.contexts.consultation.presentation.http.schemas import ConsultationIn
 from drtc_chatbot.shared_kernel.presentation.http import CurrentActor
 
@@ -15,6 +16,8 @@ from drtc_chatbot.shared_kernel.presentation.http import CurrentActor
 class ConsultationUseCases(Protocol):
     @property
     def ask_question(self) -> AskQuestion: ...
+    @property
+    def record_feedback(self) -> RecordFeedback | None: ...
 
 
 def get_consultation(request: Request) -> ConsultationUseCases:

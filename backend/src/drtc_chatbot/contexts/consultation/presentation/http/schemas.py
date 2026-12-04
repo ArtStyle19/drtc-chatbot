@@ -258,6 +258,34 @@ class FeedbackTicketOut(BaseModel):
     expires_at: datetime = Field(description="Hasta cuándo se puede votar (24 horas).")
 
 
+class FeedbackIn(BaseModel):
+    """A vote on one result (spec 006). Nothing of what was asked or answered travels or is kept."""
+
+    receipt: str = Field(
+        max_length=2_048, description="El comprobante `feedback.receipt` del resultado."
+    )
+    rating: Literal["up", "down"]
+    reason: (
+        Literal[
+            "citation_wrong",
+            "incomplete",
+            "not_answered",
+            "abstained_wrongly",
+            "misunderstood",
+            "other",
+        ]
+        | None
+    ) = Field(default=None, description="Obligatorio con `down`, prohibido con `up`.")
+
+
+class FeedbackOut(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    rating: Literal["up", "down"]
+    reason: str | None
+    changeable_until: datetime = Field(description="Hasta cuándo se puede cambiar el voto.")
+
+
 class GeneratorOut(BaseModel):
     model_config = ConfigDict(frozen=True)
 

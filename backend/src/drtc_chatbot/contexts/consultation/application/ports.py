@@ -1,6 +1,7 @@
 """What the consultation needs from the outside: evidence from the norms and an author for the answer."""
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -14,6 +15,7 @@ from drtc_chatbot.contexts.consultation.application.dto import (
 from drtc_chatbot.contexts.consultation.application.metrics import ConsultationMetrics
 from drtc_chatbot.contexts.consultation.application.report import AnswersReport
 from drtc_chatbot.contexts.consultation.domain.evaluation import EvalCase
+from drtc_chatbot.contexts.consultation.domain.feedback import Vote
 from drtc_chatbot.shared_kernel.application import Actor
 
 
@@ -64,6 +66,16 @@ class QueryAnalyzer(Protocol):
     async def reformulate(self, request: ReformulationRequest) -> Reformulation:
         """Raises ``GenerationUnavailableError`` (fixed message, never the conversation or the key)."""
         ...
+
+
+class FeedbackStore(Protocol):
+    """Where votes are kept (spec 006): codes and numbers only, one per receipt."""
+
+    async def upsert(self, vote: Vote) -> None:
+        """Records the vote, or replaces the earlier vote on the same result."""
+        ...
+
+    async def votes(self, *, since: datetime | None = None) -> Sequence[Vote]: ...
 
 
 class MetricsSink(Protocol):

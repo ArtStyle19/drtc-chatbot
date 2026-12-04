@@ -9,6 +9,7 @@ import json
 import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Protocol, TypeVar
 
@@ -31,6 +32,10 @@ from drtc_chatbot.contexts.consultation.application.followup_evaluation import (
 from drtc_chatbot.contexts.consultation.application.ports import (
     AnswersEvaluationStore,
     GoldenCaseSource,
+)
+from drtc_chatbot.contexts.consultation.application.record_feedback import (
+    FeedbackGroup,
+    FeedbackReport,
 )
 from drtc_chatbot.contexts.consultation.application.report import AnswersReport
 from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import (
@@ -132,6 +137,8 @@ class ConsultationCliModule(Protocol):
     def follow_up_store(self) -> FollowUpStore: ...
     def describe_analyzer(self) -> GeneratorInfo | None: ...
     def analyzer_attacks(self) -> Awaitable[Sequence[AttackResult]]: ...
+    @property
+    def feedback_report(self) -> FeedbackReport: ...
 
 
 ModuleFactory = Callable[[], AbstractAsyncContextManager[ConsultationCliModule]]
@@ -473,6 +480,46 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
             err=bool(failed),
         )
         return 1 if failed else 0
+
+    @app.command("feedback-report")
+    def feedback_report_cmd(
+        since: Annotated[
+            str | None, typer.Option(help="Solo los votos desde esta fecha (AAAA-MM-DD).")
+        ] = None,
+    ) -> None:
+        """Resume los votos 👍/👎 (spec 006): satisfacción y motivos, sin ningún texto."""
+        try:
+            start = datetime.fromisoformat(since).replace(tzinfo=UTC) if since else None
+        except ValueError:
+            raise typer.BadParameter("--since debe ser una fecha AAAA-MM-DD.") from None
+
+        def line(name: str, group: FeedbackGroup) -> str:
+            reasons = ", ".join(f"{k} {v}" for k, v in group.reasons.items()) or "—"
+            return f"  {name}: {group.votes} votos, 👍 {_pct(group.satisfaction)} · motivos de 👎: {reasons}"
+
+        async def action(module: ConsultationCliModule) -> int:
+            summary = await module.feedback_report.execute(since=start)
+            total = summary.total
+            if total.votes == 0:
+                typer.echo("Todavía no hay votos.")
+                return 0
+            typer.echo(
+                f"Votos: {total.votes} · satisfacción (👍 / total) {_pct(total.satisfaction)} "
+                "(meta del piloto: 80 %)"
+            )
+            for title, groups in (
+                ("Por resultado", summary.by_outcome),
+                ("Por proveedor y modelo", summary.by_model),
+                ("Por tipo de pregunta", summary.by_follow_up),
+            ):
+                typer.echo(f"{title}:")
+                for name, group in groups.items():
+                    typer.echo(line(name, group))
+            return 0
+
+        code = run(action)
+        if code:
+            raise typer.Exit(code)
 
     @app.command("eval-followups")
     def eval_followups_cmd(

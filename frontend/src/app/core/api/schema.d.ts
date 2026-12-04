@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/consultations/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Votar un resultado (👍 / 👎 con motivo)
+         * @description Registra un voto sobre una respuesta o una abstención, con el comprobante `feedback.receipt` que trajo ese resultado. Se guardan el voto, el motivo y los datos técnicos del comprobante (resultado, proveedor, modelo); **nunca** la pregunta ni la respuesta. Votar otra vez reemplaza el voto. El comprobante vence a las 24 horas.
+         */
+        post: operations["vote_api_v1_consultations_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/consultations/stream": {
         parameters: {
             query?: never;
@@ -542,6 +562,43 @@ export interface components {
             unverified: number;
             /** Verified Current */
             verified_current: number;
+        };
+        /**
+         * FeedbackIn
+         * @description A vote on one result (spec 006). Nothing of what was asked or answered travels or is kept.
+         */
+        FeedbackIn: {
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "up" | "down";
+            /**
+             * Reason
+             * @description Obligatorio con `down`, prohibido con `up`.
+             */
+            reason?: ("citation_wrong" | "incomplete" | "not_answered" | "abstained_wrongly" | "misunderstood" | "other") | null;
+            /**
+             * Receipt
+             * @description El comprobante `feedback.receipt` del resultado.
+             */
+            receipt: string;
+        };
+        /** FeedbackOut */
+        FeedbackOut: {
+            /**
+             * Changeable Until
+             * Format: date-time
+             * @description Hasta cuándo se puede cambiar el voto.
+             */
+            changeable_until: string;
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "up" | "down";
+            /** Reason */
+            reason: string | null;
         };
         /** FeedbackTicketOut */
         FeedbackTicketOut: {
@@ -1305,6 +1362,51 @@ export interface operations {
             };
             /** @description Demasiadas consultas: `consultation_busy`, `rate_limited` (con `Retry-After`) o `daily_cap_reached`. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vote_api_v1_consultations_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description `receipt_invalid` (comprobante alterado o ajeno), `receipt_expired` o `feedback_invalid` (👎 sin motivo, 👍 con motivo, o un motivo que no corresponde al resultado). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `feedback_rate_limited` (con `Retry-After`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Los votos no están disponibles en este servidor. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

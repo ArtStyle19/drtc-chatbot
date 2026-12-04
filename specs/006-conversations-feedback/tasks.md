@@ -54,8 +54,8 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 
 ## S5 · Votos en el servidor [US2]
 
-- [ ] T019 Migración `0005` y modelo ORM; `SqlFeedbackStore` (upsert, resumen); prueba de integración (PostgreSQL)
-- [ ] T020 `RecordFeedback` (verificar, reglas, tope de ritmo) y `FeedbackReport`; ruta `POST /consultations/feedback`; CLI
+- [x] T019 Migración `0005` y modelo ORM; `SqlFeedbackStore` (upsert, resumen); prueba de integración (PostgreSQL)
+- [x] T020 `RecordFeedback` (verificar, reglas, tope de ritmo) y `FeedbackReport`; ruta `POST /consultations/feedback`; CLI
   `drtc-consult feedback-report`; canario: ningún texto en la tabla
 
 ## S6 · Votos en pantalla [US2]

@@ -28,6 +28,11 @@ from drtc_chatbot.contexts.consultation.application.ports import (
     GoldenCaseSource,
     QueryAnalyzer,
 )
+from drtc_chatbot.contexts.consultation.application.record_feedback import (
+    FeedbackRate,
+    FeedbackReport,
+    RecordFeedback,
+)
 from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import (
     CollectingSink,
     EvaluationRig,
@@ -73,6 +78,7 @@ from drtc_chatbot.contexts.consultation.infrastructure.retrieval_evidence import
     ExpectedUnitsInjector,
     RetrievalEvidence,
 )
+from drtc_chatbot.contexts.consultation.infrastructure.sql_feedback import SqlFeedbackStore
 from drtc_chatbot.contexts.consultation.infrastructure.structlog_metrics import StructlogMetricsSink
 from drtc_chatbot.contexts.identity.infrastructure.anonymous_identity_provider import (
     AnonymousIdentityProvider,
@@ -202,6 +208,8 @@ class ConsultationModule:
     """Use cases of the consultation context, as seen by its HTTP router and its CLI."""
 
     ask_question: AskQuestion
+    record_feedback: RecordFeedback | None = None  # spec 006
+    feedback_report: FeedbackReport | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +265,7 @@ class ConsultationCliModule:
     follow_up_store: FollowUpReportFiles
     describe_analyzer: Callable[[], GeneratorDescription | None]
     analyzer_attacks: Callable[[], Awaitable[list[AttackOutcome]]]
+    feedback_report: FeedbackReport
     generators: tuple[str, ...] = field(default=("oracle", "extractive", "real"))
 
 
@@ -427,6 +436,7 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
         )
 
     receipts = build_feedback_receipts(settings)
+    feedback_store = SqlFeedbackStore(sessions)
     search = search_use_case(settings.search_vector_timeout_seconds)  # the search page
     consultation_search = search_use_case(settings.answer_search_timeout_seconds)
     ask_question = AskQuestion(
@@ -635,7 +645,16 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             jobs=jobs,
         ),
         retrieval=RetrievalModule(lookup_reference=lookup, search_passages=search),
-        consultation=ConsultationModule(ask_question=ask_question),
+        consultation=ConsultationModule(
+            ask_question=ask_question,
+            record_feedback=RecordFeedback(
+                feedback_store,
+                receipts,
+                FeedbackRate(settings.feedback_rate_per_minute, monotonic=time.monotonic),
+                now=clock.now,
+            ),
+            feedback_report=FeedbackReport(feedback_store),
+        ),
         consultation_cli=ConsultationCliModule(
             datasets=datasets,
             store=answers_store,
@@ -649,6 +668,7 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             follow_up_store=FollowUpReportFiles(settings.evaluation_dir),
             describe_analyzer=describe_analyzer,
             analyzer_attacks=run_analyzer_attacks,
+            feedback_report=FeedbackReport(feedback_store),
         ),
         retrieval_cli=RetrievalCliModule(
             run_evaluation=RunEvaluation(directory),
