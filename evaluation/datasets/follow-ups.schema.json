@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drtc-puno.local/evaluation/follow-ups.schema.json",
+  "title": "Conversaciones de prueba para las preguntas de seguimiento (spec 006)",
+  "description": "Una línea del .jsonl por conversación: los turnos previos (pregunta usada y conclusión), la pregunta de seguimiento tal como se escribe, la pregunta completa esperada y las disposiciones que debe encontrar la búsqueda.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "turns", "question", "standalone", "expected", "based_on", "review_status", "reviewed_by"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^fu-[0-9]{2,}$" },
+    "turns": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "conclusion"],
+        "properties": {
+          "question": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "conclusion": { "type": ["string", "null"], "maxLength": 1200 }
+        }
+      }
+    },
+    "question": { "type": "string", "minLength": 1, "maxLength": 600 },
+    "standalone": { "type": "string", "minLength": 1, "maxLength": 600 },
+    "expected": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version_id", "path"],
+        "properties": { "version_id": { "type": "string" }, "path": { "type": "string" } }
+      }
+    },
+    "based_on": { "type": "array", "items": { "type": "string", "pattern": "^q-[0-9]{3}$" } },
+    "review_status": { "enum": ["draft", "approved"] },
+    "reviewed_by": { "type": ["string", "null"] },
+    "notes": { "type": "string" }
+  }
+}

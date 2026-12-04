@@ -111,3 +111,81 @@ class DailyCapReachedError(DomainError):
         super().__init__(
             "Se alcanzó el límite diario de consultas del asistente. Inténtelo mañana o busque por referencia."
         )
+
+
+class HistoryProblem(StrEnum):
+    TOO_MANY_TURNS = "too_many_turns"
+    QUESTION_EMPTY = "question_empty"
+    QUESTION_TOO_LONG = "question_too_long"
+    CONCLUSION_TOO_LONG = "conclusion_too_long"
+
+
+_HISTORY_MESSAGES = {
+    HistoryProblem.TOO_MANY_TURNS: "La conversación previa puede tener como máximo 3 turnos.",
+    HistoryProblem.QUESTION_EMPTY: "Una pregunta de la conversación previa está vacía.",
+    HistoryProblem.QUESTION_TOO_LONG: "Una pregunta de la conversación previa supera los 600 caracteres.",
+    HistoryProblem.CONCLUSION_TOO_LONG: "Una conclusión de la conversación previa supera los 1.200 caracteres.",
+}
+
+
+class HistoryInvalidError(DomainError):
+    """The conversation the browser sent does not fit the limits (spec 006, FR-001). Never repeats it."""
+
+    code = "history_invalid"
+
+    def __init__(self, problem: HistoryProblem) -> None:
+        if not isinstance(problem, HistoryProblem):
+            raise TypeError("HistoryInvalidError takes a HistoryProblem, never free text")
+        super().__init__(_HISTORY_MESSAGES[problem])
+        self.problem = problem
+
+
+class FeedbackProblem(StrEnum):
+    REASON_REQUIRED = "reason_required"
+    REASON_NOT_ALLOWED = "reason_not_allowed"
+    REASON_DOES_NOT_FIT = "reason_does_not_fit"
+
+
+_FEEDBACK_MESSAGES = {
+    FeedbackProblem.REASON_REQUIRED: "Elija un motivo para el voto negativo.",
+    FeedbackProblem.REASON_NOT_ALLOWED: "Un voto positivo no lleva motivo.",
+    FeedbackProblem.REASON_DOES_NOT_FIT: "Ese motivo no corresponde a este resultado.",
+}
+
+
+class FeedbackInvalidError(DomainError):
+    code = "feedback_invalid"
+
+    def __init__(self, problem: FeedbackProblem) -> None:
+        if not isinstance(problem, FeedbackProblem):
+            raise TypeError("FeedbackInvalidError takes a FeedbackProblem, never free text")
+        super().__init__(_FEEDBACK_MESSAGES[problem])
+        self.problem = problem
+
+
+class ReceiptInvalidError(DomainError):
+    """The vote's receipt was not issued by this server, was altered or is malformed."""
+
+    code = "receipt_invalid"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "No se pudo registrar el voto: la respuesta no se reconoce. Vuelva a preguntar."
+        )
+
+
+class ReceiptExpiredError(DomainError):
+    code = "receipt_expired"
+
+    def __init__(self) -> None:
+        super().__init__("Ya no se puede votar esta respuesta: pasaron más de 24 horas.")
+
+
+class FeedbackRateLimitedError(DomainError):
+    code = "feedback_rate_limited"
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__(
+            f"Registró demasiados votos seguidos. Inténtelo de nuevo en {retry_after_seconds} segundos."
+        )
+        self.retry_after_seconds = retry_after_seconds

@@ -12,7 +12,7 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
   referencia conservan 300 con `SEARCH_BOX_MAX_CHARS`; prueba de regresión: una consulta de 450 caracteres llega a buscar y no
   termina en `internal_error`; `/search` sigue rechazando 301
 - [x] T002 [P] ADR-0016 propuesta y fila en el índice
-- [ ] T003 [P] `evaluation/datasets/follow-ups.{schema.json,jsonl}`: ≥ 15 conversaciones borrador sobre pares del golden set (turno
+- [x] T003 [P] `evaluation/datasets/follow-ups.{schema.json,jsonl}`: ≥ 15 conversaciones borrador sobre pares del golden set (turno
   previo con su conclusión, seguimiento dependiente, pregunta completa esperada, disposición esperada); prueba de coherencia con el
   corpus (`docker`)
 - [ ] T004 [P] Configuración: `gemini_fast_model`, `openai_fast_model`, `reformulation_timeout_seconds`, `feedback_secret`
@@ -20,10 +20,10 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 
 ## S1 · Dominio (TDD)
 
-- [ ] T005 [US1] `domain/conversation.py`: `PriorTurn`, `History` (topes, limpieza, re-ocultación, `history_invalid`, sin repr de texto),
+- [x] T005 [US1] `domain/conversation.py`: `PriorTurn`, `History` (topes, limpieza, re-ocultación, `history_invalid`, sin repr de texto),
   `UnderstandingMode`, `UnderstandingCause`, `Understanding`
-- [ ] T006 [US1] `domain/reformulation.py`: `check_reformulation` (vacía, larga, referencia o cifra nueva) y `combined_question`
-- [ ] T007 [US2] `domain/feedback.py`: `Rating`, `FeedbackReason`, `ReceiptData`, `FeedbackReceipts` (emitir, verificar, vencida,
+- [x] T006 [US1] `domain/reformulation.py`: `check_reformulation` (vacía, larga, referencia o cifra nueva) y `combined_question`
+- [x] T007 [US2] `domain/feedback.py`: `Rating`, `FeedbackReason`, `ReceiptData`, `FeedbackReceipts` (emitir, verificar, vencida,
   alterada, otra firma, forma inválida), `Vote.create` (reglas de motivo); errores con código estable y su RFC 9457
 
 ## S2 · Aplicación y evaluación sin red [US1]

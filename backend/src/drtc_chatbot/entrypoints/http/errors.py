@@ -49,6 +49,11 @@ _STATUS_BY_CODE = {
     "consultation_busy": HTTPStatus.TOO_MANY_REQUESTS,
     "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
     "daily_cap_reached": HTTPStatus.TOO_MANY_REQUESTS,
+    "history_invalid": HTTPStatus.UNPROCESSABLE_CONTENT,
+    "feedback_invalid": HTTPStatus.UNPROCESSABLE_CONTENT,
+    "receipt_invalid": HTTPStatus.UNPROCESSABLE_CONTENT,
+    "receipt_expired": HTTPStatus.UNPROCESSABLE_CONTENT,
+    "feedback_rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
 }
 
 

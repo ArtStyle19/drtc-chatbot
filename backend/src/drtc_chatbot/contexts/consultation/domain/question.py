@@ -14,7 +14,7 @@ _REFUSE_WITHOUT_PROCESSING = (
 _SPACES = re.compile(r"\s+")
 
 
-def _clean(raw: str) -> str:
+def clean_text(raw: str) -> str:
     """NFC, no control or invisible characters (a paste may bring them), one space between words."""
     text = unicodedata.normalize("NFC", raw)
     text = "".join(
@@ -35,7 +35,7 @@ class Question:
     def create(cls, raw: str) -> Question:
         if len(raw) > _REFUSE_WITHOUT_PROCESSING:
             raise QuestionInvalidError(QuestionProblem.TOO_LONG)
-        text = _clean(raw)
+        text = clean_text(raw)
         if not text:
             raise QuestionInvalidError(QuestionProblem.EMPTY)
         if len(text) > MAX_QUESTION_CHARS:
