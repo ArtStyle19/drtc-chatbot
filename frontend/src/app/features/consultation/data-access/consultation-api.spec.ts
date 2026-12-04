@@ -24,7 +24,7 @@ describe('ConsultationApi.stream', () => {
   function collect(question = '¿Cuándo se cancela?') {
     const events: ConsultationEvent[] = [];
     const state = { done: false, error: null as unknown };
-    const subscription = api.stream(question).subscribe({
+    const subscription = api.stream({ question, standalone: false }).subscribe({
       next: (event) => events.push(event),
       error: (error: unknown) => (state.error = error),
       complete: () => (state.done = true),
@@ -37,10 +37,35 @@ describe('ConsultationApi.stream', () => {
 
     const request = http.expectOne('/api/v1/consultations/stream');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ question: '¿Cuándo se cancela? DNI 45678912' });
+    expect(request.request.body).toEqual({
+      question: '¿Cuándo se cancela? DNI 45678912',
+      standalone: false,
+    });
     expect(request.request.reportDownloadProgress).toBe(true);
     expect(request.request.responseType).toBe('text');
     expect(request.request.urlWithParams).not.toContain('45678912');
+  });
+
+  it('sends the earlier turns of a follow-up in the body too', () => {
+    const history = [
+      { question: '¿Cuándo se cancela la habilitación?', conclusion: 'Se cancela.' },
+    ];
+    api.stream({ question: '¿Y se puede apelar?', history, standalone: false }).subscribe();
+
+    const request = http.expectOne('/api/v1/consultations/stream');
+    expect(request.request.body).toEqual({
+      question: '¿Y se puede apelar?',
+      history,
+      standalone: false,
+    });
+  });
+
+  it('understands the event that says how a follow-up was understood', () => {
+    expect(
+      toConsultationEvent(
+        '{"type":"understanding","question":"¿Completa?","mode":"reformulated","cause":null}',
+      ),
+    ).toEqual({ type: 'understanding', question: '¿Completa?', mode: 'reformulated', cause: null });
   });
 
   it('emits every event once, as soon as its text has arrived, from a growing partialText', () => {

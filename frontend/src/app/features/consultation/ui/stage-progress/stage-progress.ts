@@ -4,6 +4,7 @@ import { ConsultationStage } from '../../../../core/api/models';
 
 const STAGES: readonly { readonly key: ConsultationStage; readonly label: string }[] = [
   { key: 'redacting', label: 'Protegiendo datos personales' },
+  { key: 'understanding', label: 'Entendiendo su pregunta de seguimiento' },
   { key: 'searching', label: 'Buscando en las normas' },
   { key: 'reading', label: 'Leyendo las disposiciones halladas' },
   { key: 'drafting', label: 'Redactando la respuesta' },
@@ -67,10 +68,16 @@ const STAGES: readonly { readonly key: ConsultationStage; readonly label: string
 })
 export class StageProgress {
   readonly stage = input<ConsultationStage | null>(null);
+  /** A follow-up has one more step: understanding it (spec 006). A first question never shows it. */
+  readonly followUp = input(false);
 
+  private readonly shown = computed(() =>
+    this.followUp() ? STAGES : STAGES.filter((step) => step.key !== 'understanding'),
+  );
   protected readonly steps = computed(() => {
-    const current = STAGES.findIndex((step) => step.key === this.stage());
-    return STAGES.map((step, index) => ({
+    const stages = this.shown();
+    const current = stages.findIndex((step) => step.key === this.stage());
+    return stages.map((step, index) => ({
       ...step,
       state: index < current ? 'done' : index === current ? 'current' : 'pending',
     }));

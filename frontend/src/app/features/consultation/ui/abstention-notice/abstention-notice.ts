@@ -110,12 +110,16 @@ export class AbstentionNotice {
   readonly sources = input<readonly ConsultationSource[]>([]);
   /** Handed to the search page through the router state, never put in the address. */
   readonly question = input('');
+  /** Only the latest result of the conversation can be asked again. */
+  readonly retryable = input(true);
   readonly retried = output<void>();
 
   private readonly headingRef = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   protected readonly title = computed(() => TITLES[this.abstention().reason]);
-  protected readonly canRetry = computed(() => RETRYABLE.includes(this.abstention().reason));
+  protected readonly canRetry = computed(
+    () => this.retryable() && RETRYABLE.includes(this.abstention().reason),
+  );
   /** Only a degraded or failed consultation shows what it found; the other causes show nothing as support. */
   protected readonly related = computed(
     () => this.sources().length > 0 && RETRYABLE.includes(this.abstention().reason),

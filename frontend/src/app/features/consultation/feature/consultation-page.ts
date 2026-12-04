@@ -3,19 +3,24 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   Injector,
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 
+import { ConsultationRedaction } from '../../../core/api/models';
 import { ConsultationStore, MAX_QUESTION_LENGTH } from '../data-access/consultation.store';
+import { ConversationTurn } from '../data-access/conversation';
 import { AbstentionNotice } from '../ui/abstention-notice/abstention-notice';
 import { AnswerCard } from '../ui/answer-card/answer-card';
 import { SourcesList } from '../ui/sources-list/sources-list';
 import { StageProgress } from '../ui/stage-progress/stage-progress';
+import { UnderstoodNote } from '../ui/understood-note/understood-note';
 
 const REDACTION_LABELS: Record<string, string> = {
   dni: 'DNI',
@@ -32,13 +37,14 @@ const EXAMPLES: readonly string[] = [
 ];
 
 /**
- * «Consultas»: one question, one answer written from the norms, every claim next to the words of the norm that
- * back it, or a clear abstention. The question is typed in a form and sent only when the person submits (nothing
- * is sent while typing). The answer is revealed complete and already validated by the server.
+ * «Consultas»: a conversation of this tab (spec 006). Each answer is written from the norms, every claim next to
+ * the words of the norm that back it, or a clear abstention; a follow-up is understood with the earlier turns
+ * and the screen says how. The question is typed in a form and sent only when the person submits (nothing is
+ * sent while typing). The answer is revealed complete and already validated by the server.
  */
 @Component({
   selector: 'drtc-consultation-page',
-  imports: [AbstentionNotice, AnswerCard, SourcesList, StageProgress],
+  imports: [AbstentionNotice, AnswerCard, SourcesList, StageProgress, UnderstoodNote],
   providers: [ConsultationStore],
   templateUrl: './consultation-page.html',
   styleUrl: './consultation-page.css',
@@ -47,34 +53,37 @@ export class ConsultationPage {
   protected readonly store = inject(ConsultationStore);
   private readonly title = inject(Title);
   private readonly injector = inject(Injector);
-  private readonly answerCard = viewChild(AnswerCard);
-  private readonly abstentionNotice = viewChild(AbstentionNotice);
+  private readonly answerCards = viewChildren(AnswerCard);
+  private readonly abstentionNotices = viewChildren(AbstentionNotice);
+  private readonly box = viewChild.required<ElementRef<HTMLTextAreaElement>>('box');
 
   protected readonly maxLength = MAX_QUESTION_LENGTH;
   protected readonly examples = EXAMPLES;
   protected readonly question = signal('');
   protected readonly remaining = computed(() => this.maxLength - this.question().length);
   protected readonly canAsk = computed(() => !!this.question().trim() && !this.store.isStreaming());
-  /** The question as it was SENT (the box may have been edited since). */
-  private readonly asked = signal('');
+  /** The question as it was SENT, while it is in flight (the box may have been edited since). */
+  protected readonly asked = signal('');
+  /** The person corrected how the last follow-up was understood: the next question is used as written. */
+  protected readonly standalone = signal(false);
 
   /**
-   * What «Buscar en el texto» carries over: the asked question, and NOTHING if the server had to hide personal
-   * data in it. The search page does not mask: it would put the DNI or the plate in the address and send it to
-   * the external embeddings service (FR-027).
+   * What «Buscar en el texto» carries over: the question that turn was answered with, and NOTHING if the server
+   * had to hide personal data in it. The search page does not mask: it would put the DNI or the plate in the
+   * address and send it to the external embeddings service (FR-027).
    */
-  protected readonly handover = computed(() =>
-    this.store.redactions().length === 0 ? this.asked() : '',
-  );
+  protected handoverOf(turn: ConversationTurn): string {
+    if (turn.result.redactions.length > 0) return '';
+    return turn.result.question?.used ?? turn.asked;
+  }
 
   /** «Se ocultaron 2 datos personales (DNI, placa)»: counts and kinds only, never what was hidden. */
-  protected readonly hidden = computed(() => {
-    const redactions = this.store.redactions();
+  protected hiddenOf(redactions: readonly ConsultationRedaction[]): string {
     if (redactions.length === 0) return '';
     const total = redactions.reduce((sum, r) => sum + r.count, 0);
     const kinds = redactions.map((r) => REDACTION_LABELS[r.kind] ?? r.kind).join(', ');
     return `Se ${total === 1 ? 'ocultó 1 dato personal' : `ocultaron ${total} datos personales`} (${kinds}) antes de buscar y de redactar.`;
-  });
+  }
 
   constructor() {
     effect(() => {
@@ -88,16 +97,39 @@ export class ConsultationPage {
     // When the result is ready the focus goes to its heading: a screen reader starts at the answer.
     effect(() => {
       if (this.store.status() !== 'done') return;
+      const last = this.store.turns().at(-1);
       untracked(() =>
-        afterNextRender(() => (this.answerCard() ?? this.abstentionNotice())?.focus(), {
-          injector: this.injector,
-        }),
+        afterNextRender(
+          () =>
+            (last?.result.answer
+              ? this.answerCards().at(-1)
+              : this.abstentionNotices().at(-1)
+            )?.focus(),
+          { injector: this.injector },
+        ),
       );
     });
   }
 
   protected onInput(event: Event): void {
-    this.question.set((event.target as HTMLTextAreaElement).value);
+    const value = (event.target as HTMLTextAreaElement).value;
+    this.question.set(value);
+    if (!value.trim()) this.standalone.set(false); // an emptied box is a new question
+  }
+
+  /** «Corregir cómo se entendió»: the complete question goes to the box, to be edited and sent as written. */
+  protected correct(used: string): void {
+    this.question.set(used);
+    this.standalone.set(true);
+    this.box().nativeElement.focus();
+  }
+
+  protected newConversation(): void {
+    this.store.newConversation();
+    this.asked.set('');
+    this.question.set('');
+    this.standalone.set(false);
+    this.box().nativeElement.focus();
   }
 
   protected useExample(example: string): void {
@@ -108,6 +140,8 @@ export class ConsultationPage {
     event.preventDefault();
     if (!this.canAsk()) return;
     this.asked.set(this.question().trim());
-    this.store.ask(this.question());
+    this.store.ask(this.question(), { standalone: this.standalone() });
+    this.question.set(''); // the question moves to the conversation; the box is ready for the next one
+    this.standalone.set(false);
   }
 }

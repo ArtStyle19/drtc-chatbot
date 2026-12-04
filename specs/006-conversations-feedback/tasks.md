@@ -46,11 +46,11 @@ mostrar antes estimación y aviso de datos y recibir un sí; un sí cubre solo l
 
 ## S4 · Pantalla de conversación [US1]
 
-- [ ] T015 `ConversationStorage` (SSR-safe, `sessionStorage`, versión, tope 20, tolera fallos)
-- [ ] T016 `ConsultationStore` con turnos, historial de 3, `standalone`, «Nueva conversación», recuperación al recargar
-- [ ] T017 `UnderstoodNote` («Entendí tu pregunta como», «Corregir», aviso de degradación) y página en forma de conversación; aviso
+- [x] T015 `ConversationStorage` (SSR-safe, `sessionStorage`, versión, tope 20, tolera fallos)
+- [x] T016 `ConsultationStore` con turnos, historial de 3, `standalone`, «Nueva conversación», recuperación al recargar
+- [x] T017 `UnderstoodNote` («Entendí tu pregunta como», «Corregir», aviso de degradación) y página en forma de conversación; aviso
   de privacidad del seguimiento; anuncio de cada turno
-- [ ] T018 Playwright + axe: seguimiento, corregir, recargar, nueva conversación, degradación (escritorio y móvil)
+- [x] T018 Playwright + axe: seguimiento, corregir, recargar, nueva conversación, degradación (escritorio y móvil)
 
 ## S5 · Votos en el servidor [US2]
 

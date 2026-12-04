@@ -7,6 +7,9 @@ import captured from './consultation-streams.json';
 
 export const QUESTION: string = captured.question;
 
+/** The follow-up of the captures (spec 006) and the conversation it was asked with. */
+export const followUp: { question: string } = captured.followUp;
+
 export const streams = captured.streams;
 
 export type StreamName = keyof typeof captured.streams;
