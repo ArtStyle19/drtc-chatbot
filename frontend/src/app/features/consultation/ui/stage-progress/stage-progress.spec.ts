@@ -30,4 +30,19 @@ describe('StageProgress', () => {
     expect(element.querySelector('[aria-live]')?.textContent?.trim()).toBe('');
     expect(element.querySelector('ol')?.getAttribute('aria-hidden')).toBe('true');
   });
+
+  it('shows the step of understanding a follow-up only for follow-ups', () => {
+    const first = TestBed.createComponent(StageProgress);
+    first.componentRef.setInput('stage', 'searching');
+    first.detectChanges();
+    const follow = TestBed.createComponent(StageProgress);
+    follow.componentRef.setInput('stage', 'understanding');
+    follow.componentRef.setInput('followUp', true);
+    follow.detectChanges();
+
+    expect((first.nativeElement as HTMLElement).textContent).not.toContain('seguimiento');
+    expect((follow.nativeElement as HTMLElement).textContent).toContain(
+      'Entendiendo su pregunta de seguimiento',
+    );
+  });
 });

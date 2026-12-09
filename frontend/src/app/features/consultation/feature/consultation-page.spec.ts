@@ -3,7 +3,7 @@ import { By, Title } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { Observable, Subscriber } from 'rxjs';
 
-import { ConsultationEvent } from '../../../core/api/models';
+import { AnswerEvent, ConsultationEvent, ConsultationRequest } from '../../../core/api/models';
 import { ConsultationApi } from '../data-access/consultation-api';
 import { abstention, ANSWER, SOURCE } from '../testing';
 import { AbstentionNotice } from '../ui/abstention-notice/abstention-notice';
@@ -11,6 +11,7 @@ import { ConsultationPage } from './consultation-page';
 
 interface Call {
   readonly question: string;
+  readonly request: ConsultationRequest;
   readonly subscriber: Subscriber<ConsultationEvent>;
   cancelled: boolean;
 }
@@ -18,9 +19,9 @@ interface Call {
 class FakeApi {
   readonly calls: Call[] = [];
 
-  stream(question: string): Observable<ConsultationEvent> {
+  stream(request: ConsultationRequest): Observable<ConsultationEvent> {
     return new Observable<ConsultationEvent>((subscriber) => {
-      const call: Call = { question, subscriber, cancelled: false };
+      const call: Call = { question: request.question, request, subscriber, cancelled: false };
       this.calls.push(call);
       return () => (call.cancelled = true);
     });
@@ -33,6 +34,7 @@ describe('ConsultationPage', () => {
   const page = () => fixture.nativeElement as HTMLElement;
 
   beforeEach(() => {
+    sessionStorage.clear(); // the conversation of the tab: every test starts a new one
     api = new FakeApi();
     TestBed.configureTestingModule({
       providers: [provideRouter([]), { provide: ConsultationApi, useValue: api }],
@@ -213,5 +215,108 @@ describe('ConsultationPage', () => {
 
   it('puts the page title back to the plain one while there is no result', () => {
     expect(TestBed.inject(Title).getTitle()).toBe('Consultas · DRTC Puno');
+  });
+
+  // ------------------------------------------------------------------------------- follow-ups (spec 006)
+  function answered(asked: string, used: string, mode: 'original' | 'reformulated'): AnswerEvent {
+    return { ...ANSWER, redactions: [], question: { asked, used, mode, cause: null } };
+  }
+
+  async function finish(text: string, used = text, mode: 'original' | 'reformulated' = 'original') {
+    const call = await ask(text);
+    call.subscriber.next(answered(text, used, mode));
+    call.subscriber.complete();
+    await settle();
+    return call;
+  }
+
+  it('keeps each answer in the conversation and sends the next question with it', async () => {
+    await finish('¿Cuándo se cancela la habilitación?');
+    const follow = await ask('¿Y se puede apelar?');
+
+    expect(page().querySelectorAll('.thread > li')).toHaveLength(1);
+    expect(page().querySelector('.thread .asked')?.textContent).toContain(
+      '¿Cuándo se cancela la habilitación?',
+    );
+    expect(follow.request.history?.[0].question).toBe('¿Cuándo se cancela la habilitación?');
+    expect(page().querySelector('textarea')!.value).toBe(''); // ready for the next question
+    expect(page().querySelector('label')?.textContent).toContain('Su siguiente pregunta');
+  });
+
+  it('says how a follow-up was understood, while it runs and in the conversation', async () => {
+    await finish('¿Cuándo se cancela?');
+    const call = await ask('¿Y se puede apelar?');
+    call.subscriber.next({ type: 'stage', stage: 'understanding' });
+    call.subscriber.next({
+      type: 'understanding',
+      question: '¿Se puede apelar la cancelación?',
+      mode: 'reformulated',
+      cause: null,
+    });
+    await settle();
+
+    expect(page().querySelector('[aria-live="polite"]')?.textContent).toContain('seguimiento');
+    expect(page().querySelector('.result drtc-understood-note')?.textContent).toContain(
+      'Entendí su pregunta como: ¿Se puede apelar la cancelación?',
+    );
+    expect(page().querySelector('.result drtc-understood-note button')).toBeNull(); // not while it runs
+
+    call.subscriber.next(
+      answered('¿Y se puede apelar?', '¿Se puede apelar la cancelación?', 'reformulated'),
+    );
+    call.subscriber.complete();
+    await settle();
+
+    expect(page().querySelectorAll('.thread drtc-understood-note button')).toHaveLength(1);
+  });
+
+  it('a correction goes to the box and is sent to be used as written', async () => {
+    await finish('¿Cuándo se cancela?');
+    await finish('¿Y se puede apelar?', '¿Se puede apelar la cancelación?', 'reformulated');
+
+    page().querySelector<HTMLButtonElement>('.thread drtc-understood-note button')!.click();
+    fixture.detectChanges();
+    expect(page().querySelector('textarea')!.value).toBe('¿Se puede apelar la cancelación?');
+    expect(document.activeElement).toBe(page().querySelector('textarea'));
+    expect(page().textContent).toContain('Se usará tal como la escriba');
+
+    page()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+
+    expect(api.calls.at(-1)!.request.standalone).toBe(true);
+  });
+
+  it('a reload keeps the conversation; «Nueva conversación» forgets it', async () => {
+    await finish('¿Cuándo se cancela?');
+    const reloaded = TestBed.createComponent(ConsultationPage);
+    reloaded.detectChanges();
+
+    expect((reloaded.nativeElement as HTMLElement).querySelectorAll('.thread > li')).toHaveLength(
+      1,
+    );
+
+    [...page().querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Nueva conversación'))!
+      .click();
+    fixture.detectChanges();
+
+    expect(page().querySelector('.thread')).toBeNull();
+    expect(sessionStorage.getItem('drtc-chatbot.conversation')).toBeNull();
+    expect(page().querySelector('.examples')).not.toBeNull();
+  });
+
+  it('says that only the last three consultations are used once there are more', async () => {
+    for (const n of [1, 2, 3, 4]) await finish(`¿Pregunta ${n}?`);
+
+    expect(page().textContent).toContain('se usan solo las 3 consultas más recientes');
+    expect(api.calls.at(-1)!.request.history).toHaveLength(3);
+  });
+
+  it('tells the person that a follow-up also sends the earlier questions and that the server keeps nothing', () => {
+    const text = page().textContent ?? '';
+
+    expect(text).toContain('también van las preguntas anteriores y sus conclusiones');
+    expect(text).toContain('se borra al cerrarla');
   });
 });

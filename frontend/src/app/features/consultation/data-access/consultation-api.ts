@@ -2,10 +2,10 @@ import { HttpClient, HttpDownloadProgressEvent, HttpEventType } from '@angular/c
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { Consultation, ConsultationEvent } from '../../../core/api/models';
+import { Consultation, ConsultationEvent, ConsultationRequest } from '../../../core/api/models';
 import { SseParser } from './sse-parser';
 
-const EVENT_TYPES = new Set(['stage', 'sources', 'answer', 'abstention', 'error']);
+const EVENT_TYPES = new Set(['stage', 'understanding', 'sources', 'answer', 'abstention', 'error']);
 
 /** A `data:` payload as an event, or null when it is not one of ours (a stray line is skipped, never shown). */
 export function toConsultationEvent(data: string): ConsultationEvent | null {
@@ -19,7 +19,8 @@ export function toConsultationEvent(data: string): ConsultationEvent | null {
 }
 
 /**
- * HTTP adapter of the cited answers. The question travels in the body, never in the address.
+ * HTTP adapter of the cited answers. The question (and the earlier turns of a follow-up) travel in the body,
+ * never in the address.
  *
  * `stream` reads POST /api/v1/consultations/stream as it arrives (`reportDownloadProgress` with a text response gives
  * the body so far in `partialText`) and emits each event once. Unsubscribing aborts the request, which is
@@ -30,11 +31,11 @@ export function toConsultationEvent(data: string): ConsultationEvent | null {
 export class ConsultationApi {
   private readonly http = inject(HttpClient);
 
-  ask(question: string): Observable<Consultation> {
-    return this.http.post<Consultation>('/api/v1/consultations', { question });
+  ask(request: ConsultationRequest): Observable<Consultation> {
+    return this.http.post<Consultation>('/api/v1/consultations', request);
   }
 
-  stream(question: string): Observable<ConsultationEvent> {
+  stream(request: ConsultationRequest): Observable<ConsultationEvent> {
     return new Observable<ConsultationEvent>((subscriber) => {
       const parser = new SseParser();
       const emit = (messages: readonly { data: string }[]) => {
@@ -44,15 +45,11 @@ export class ConsultationApi {
         }
       };
       const subscription = this.http
-        .post(
-          '/api/v1/consultations/stream',
-          { question },
-          {
-            observe: 'events',
-            reportDownloadProgress: true,
-            responseType: 'text',
-          },
-        )
+        .post('/api/v1/consultations/stream', request, {
+          observe: 'events',
+          reportDownloadProgress: true,
+          responseType: 'text',
+        })
         .subscribe({
           next: (event) => {
             if (event.type === HttpEventType.DownloadProgress) {

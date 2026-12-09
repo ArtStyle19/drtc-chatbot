@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 
-import { QUESTION, rateLimited, StreamName, streams } from './fixtures/consultation';
+import { followUp, QUESTION, rateLimited, StreamName, streams } from './fixtures/consultation';
 import { instrumentsResponse } from './fixtures/instruments';
 
 const useRealApi = process.env['E2E_REAL_API'] === '1';
@@ -115,7 +115,11 @@ test.describe('Consultas (spec 005)', () => {
 
     // The question travels in the body, never in the address.
     expect(sent.bodies).toHaveLength(1);
-    expect(JSON.parse(sent.bodies[0])).toEqual({ question: `${QUESTION} Mi DNI es 45678912` });
+    expect(JSON.parse(sent.bodies[0])).toEqual({
+      question: `${QUESTION} Mi DNI es 45678912`,
+      history: [],
+      standalone: false,
+    });
     expect(sent.urls[0]).not.toContain('45678912');
     expect(decodeURIComponent(sent.urls[0])).not.toContain('habilitación');
     expect(page.url()).not.toContain('habilitaci');
@@ -269,6 +273,216 @@ test.describe('Consultas (spec 005)', () => {
   });
 });
 
+/** Each request gets the next captured stream: a conversation, turn by turn. */
+async function mockConversation(page: Page, names: readonly StreamName[]): Promise<Sent> {
+  const sent: { bodies: string[]; urls: string[] } = { bodies: [], urls: [] };
+  await page.route('**/api/v1/instruments', (route) =>
+    route.fulfill({ json: instrumentsResponse }),
+  );
+  await page.route(STREAM_URL, (route) => {
+    sent.bodies.push(route.request().postData() ?? '');
+    sent.urls.push(route.request().url());
+    const name = names[Math.min(sent.bodies.length - 1, names.length - 1)];
+    return route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      headers: { 'cache-control': 'no-cache' },
+      body: streams[name],
+    });
+  });
+  return sent;
+}
+
+async function askNext(page: Page, question: string): Promise<void> {
+  await page.getByRole('textbox').fill(question);
+  await page.getByRole('button', { name: 'Preguntar' }).click();
+}
+
+test.describe('Preguntas de seguimiento (spec 006)', () => {
+  test.skip(useRealApi, 'Mocked scenarios; the real backend has its own block at the end');
+
+  test('a follow-up goes with the conversation and the screen says how it was understood', async ({
+    page,
+  }) => {
+    const sent = await mockConversation(page, ['answer', 'followUp']);
+    await ask(page);
+    await expect(page.getByRole('heading', { level: 2, name: 'Respuesta' })).toBeFocused();
+
+    await askNext(page, followUp.question);
+
+    await expect(page.getByText(/Entendí su pregunta como:/)).toContainText(
+      '¿Se puede apelar la cancelación de la habilitación',
+    );
+    await expect(page.locator('.thread > li')).toHaveCount(2);
+    await expect(page.getByRole('heading', { level: 2, name: 'Respuesta' }).last()).toBeFocused();
+    const body = JSON.parse(sent.bodies[1]) as { history: { question: string }[] };
+    expect(body.history).toHaveLength(1);
+    expect(body.history[0].question).toContain('¿Cuándo se cancela la habilitación');
+    expect(sent.urls[1]).not.toContain('apelar');
+    await expectNoSeriousViolations(page);
+  });
+
+  test('when the rewrite cannot be used it says so and the answer still comes', async ({
+    page,
+  }) => {
+    await mockConversation(page, ['answer', 'followUpCombined']);
+    await ask(page);
+    await askNext(page, followUp.question);
+
+    await expect(page.getByText(/No pude reformular su pregunta/)).toBeVisible();
+    await expect(page.locator('.thread > li').last().locator('drtc-answer-card')).toBeVisible();
+    await expectNoSeriousViolations(page);
+  });
+
+  test('«Corregir» puts the complete question in the box and it is sent as written', async ({
+    page,
+  }) => {
+    const sent = await mockConversation(page, ['answer', 'followUp', 'answer']);
+    await ask(page);
+    await askNext(page, followUp.question);
+
+    await page.getByRole('button', { name: 'Corregir cómo se entendió' }).click();
+    const box = page.getByRole('textbox');
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue(/¿Se puede apelar la cancelación/);
+    await page.keyboard.press('End');
+    await page.keyboard.type(' por la DRTC');
+    await page.getByRole('button', { name: 'Preguntar' }).click();
+
+    await expect(page.locator('.thread > li')).toHaveCount(3);
+    expect(JSON.parse(sent.bodies[2])).toMatchObject({ standalone: true });
+  });
+
+  test('a reload keeps the conversation of the tab and «Nueva conversación» forgets it', async ({
+    page,
+  }) => {
+    await mockConversation(page, ['answer']);
+    await ask(page);
+    await expect(page.locator('.thread > li')).toHaveCount(1);
+
+    await page.reload();
+    await expect(page.locator('.thread > li')).toHaveCount(1);
+    const stored = await page.evaluate(() => sessionStorage.getItem('drtc-chatbot.conversation'));
+    expect(stored).not.toContain('45678912');
+    expect(await page.evaluate(() => localStorage.getItem('drtc-chatbot.conversation'))).toBeNull();
+
+    await page.getByRole('button', { name: 'Nueva conversación' }).click();
+    await expect(page.locator('.thread')).toHaveCount(0);
+    await expect(page.getByRole('textbox')).toBeFocused();
+  });
+
+  test('a new tab starts with no conversation', async ({ page, context }) => {
+    await mockConversation(page, ['answer']);
+    await ask(page);
+    await expect(page.locator('.thread > li')).toHaveCount(1);
+
+    const other = await context.newPage();
+    await other.route('**/api/v1/instruments', (route) =>
+      route.fulfill({ json: instrumentsResponse }),
+    );
+    await other.goto('/consultas');
+
+    await expect(other.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(other.locator('.thread')).toHaveCount(0);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 375, height: 740 } });
+
+    test('a conversation does not overflow and axe finds no serious violation', async ({
+      page,
+    }) => {
+      await mockConversation(page, ['answer', 'followUpCombined']);
+      await ask(page);
+      await askNext(page, followUp.question);
+
+      await expect(page.locator('.thread > li')).toHaveCount(2);
+      await expectNoHorizontalScroll(page);
+      await expectNoSeriousViolations(page);
+    });
+  });
+});
+
+test.describe('Votos (spec 006)', () => {
+  test.skip(useRealApi, 'Mocked scenarios; the real backend has its own block at the end');
+
+  async function mockVotes(page: Page, status = 200): Promise<string[]> {
+    const votes: string[] = [];
+    await page.route('**/api/v1/consultations/feedback', (route) => {
+      votes.push(route.request().postData() ?? '');
+      const body = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
+      return status === 200
+        ? route.fulfill({
+            json: {
+              rating: body['rating'],
+              reason: body['reason'] ?? null,
+              changeable_until: '2026-12-05T15:00:00Z',
+            },
+          })
+        : route.fulfill({
+            status,
+            contentType: 'application/problem+json',
+            json: { status, code: 'receipt_expired', detail: 'Ya no se puede votar.' },
+          });
+    });
+    return votes;
+  }
+
+  test('👍 is one click and 👎 asks a reason; only the receipt and codes are sent', async ({
+    page,
+  }) => {
+    await mockConsultation(page, 'answer');
+    const votes = await mockVotes(page);
+    await ask(page, `${QUESTION} Mi DNI es 45678912`);
+
+    await page.getByRole('button', { name: 'Sí' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'su voto quedó registrado' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'No' }).click();
+    await page.getByRole('radio', { name: 'La cita no respalda lo que dice' }).check();
+    await expectNoSeriousViolations(page);
+    await page.getByRole('button', { name: 'Enviar' }).click();
+    await expect(page.getByRole('button', { name: 'No' })).toHaveAttribute('aria-pressed', 'true');
+
+    expect(votes).toHaveLength(2);
+    for (const vote of votes) {
+      const sent = JSON.parse(vote) as Record<string, unknown>;
+      expect(Object.keys(sent).sort()).toEqual(['rating', 'reason', 'receipt']);
+      expect(vote).not.toContain('45678912');
+      expect(vote).not.toContain('habilitación');
+    }
+    expect(JSON.parse(votes[1])).toMatchObject({ rating: 'down', reason: 'citation_wrong' });
+  });
+
+  test('an abstention can be voted with its own reasons', async ({ page }) => {
+    await mockConsultation(page, 'outOfScope');
+    await mockVotes(page);
+    await ask(page);
+
+    await page.getByRole('button', { name: 'No' }).click();
+    await expect(
+      page.getByRole('radio', { name: 'No respondió, pero la norma sí lo trata' }),
+    ).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'La cita no respalda lo que dice' })).toHaveCount(
+      0,
+    );
+  });
+
+  test('an expired result says it can no longer be voted', async ({ page }) => {
+    await mockConsultation(page, 'answer');
+    await mockVotes(page, 422);
+    await ask(page);
+
+    await page.getByRole('button', { name: 'Sí' }).click();
+
+    await expect(page.getByText('pasaron más de 24 horas')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sí' })).toBeDisabled();
+  });
+});
+
 test.describe('Consultas contra el backend real', () => {
   // cd backend && uv run python -m tests.support.demo_server --port 8000 --delay 3   (test database)
   test.skip(!useRealApi, 'Needs E2E_REAL_API=1 and the demo backend (tests.support.demo_server)');
@@ -296,6 +510,16 @@ test.describe('Consultas contra el backend real', () => {
       /\/biblioteca\/(ley-27181|ds-017-2009-mtc|tuo-ley-27444)\?p=/,
     );
     await expect(page.getByText('Modo demostración')).toBeVisible();
+    await expectNoSeriousViolations(page);
+
+    // Spec 006: a follow-up goes with the conversation, and a vote reaches the real table.
+    await page.getByRole('button', { name: 'Sí' }).click();
+    await expect(page.getByText('su voto quedó registrado')).toBeVisible();
+    await askNext(page, '¿Y se puede apelar?');
+    await expect(page.getByText(/Entendí su pregunta como:/)).toContainText('sobre:', {
+      timeout: 30_000,
+    });
+    await expect(page.locator('.thread > li')).toHaveCount(2, { timeout: 30_000 });
     await expectNoSeriousViolations(page);
   });
 });

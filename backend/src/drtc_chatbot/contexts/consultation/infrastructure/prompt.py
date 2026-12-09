@@ -8,10 +8,13 @@ changing them would make a faithful quote look altered to the validator.
 import hashlib
 from pathlib import Path
 
+from drtc_chatbot.contexts.consultation.domain.conversation import History
 from drtc_chatbot.contexts.consultation.domain.evidence import EvidencePack
 
 PROMPT_VERSION = "answer.v1"
+REFORMULATION_PROMPT_VERSION = "reformulate.v1"
 _PROMPT_FILE = Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md"
+_REFORMULATION_FILE = Path(__file__).parent / "prompts" / f"{REFORMULATION_PROMPT_VERSION}.md"
 
 
 def _data(text: str) -> str:
@@ -43,4 +46,25 @@ def render_user_message(question: str, pack: EvidencePack) -> str:
             f'<evidencia id="{item.id}" norma="{_attribute(item.instrument_short_name)}" '
             f'pagina="{pages}">{_data(item.text)}</evidencia>'
         )
+    return "\n".join(parts)
+
+
+def reformulation_prompt() -> str:
+    return _REFORMULATION_FILE.read_text(encoding="utf-8")
+
+
+def reformulation_prompt_hash() -> str:
+    return hashlib.sha256(reformulation_prompt().encode("utf-8")).hexdigest()[:16]
+
+
+def render_reformulation_message(question: str, history: History) -> str:
+    """The conversation and the follow-up as delimited DATA (spec 006): they can never close their tags."""
+    parts = ["<conversacion>"]
+    for turn in history.turns:
+        parts.append("<turno>")
+        parts.append(f"<pregunta>{_data(turn.question)}</pregunta>")
+        if turn.conclusion is not None:
+            parts.append(f"<conclusion>{_data(turn.conclusion)}</conclusion>")
+        parts.append("</turno>")
+    parts.extend(["</conversacion>", "", f"<pregunta_nueva>{_data(question)}</pregunta_nueva>"])
     return "\n".join(parts)

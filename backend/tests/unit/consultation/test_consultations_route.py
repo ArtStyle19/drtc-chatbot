@@ -209,3 +209,51 @@ async def test_a_disconnected_client_cancels_the_provider_call() -> None:
 
     assert await asyncio.wait_for(waiting, timeout=3) is None
     assert generator.cancelled
+
+
+@pytest.mark.spec("006-FR-001")
+async def test_a_follow_up_with_its_conversation_comes_back_with_how_it_was_understood() -> None:
+    from tests.unit.consultation.fakes import SpyAnalyzer
+
+    rewrite = "¿Se puede apelar la cancelación de la habilitación?"
+    use_case = default_use_case(analyzer=SpyAnalyzer(text=rewrite))
+    body = {
+        "question": "¿Y se puede apelar?",
+        "history": [
+            {"question": "¿Cuándo se cancela la habilitación?", "conclusion": "Se cancela."}
+        ],
+    }
+    async with client_for(use_case) as client:
+        response = await client.post("/api/v1/consultations", json=body)
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["question"] == {
+        "asked": "¿Y se puede apelar?",
+        "used": rewrite,
+        "mode": "reformulated",
+        "cause": None,
+    }
+    assert result["feedback"]["receipt"].count(".") == 1
+    assert result["feedback"]["expires_at"]
+
+
+@pytest.mark.spec("006-FR-001")
+@pytest.mark.parametrize(
+    "history",
+    [
+        [{"question": "¿Algo?", "conclusion": None}] * 4,
+        [{"question": f"{CANARY} " + "x" * 700, "conclusion": None}],
+        [{"question": "¿Algo?", "conclusion": f"{CANARY} " + "y" * 1300}],
+    ],
+)
+async def test_a_conversation_outside_its_limits_is_a_422_that_never_repeats_it(
+    history: list[dict[str, object]],
+) -> None:
+    async with client_for(default_use_case()) as client:
+        for route in ("/api/v1/consultations", "/api/v1/consultations/stream"):
+            response = await client.post(route, json={"question": "¿Y?", "history": history})
+
+            assert response.status_code == 422
+            assert response.json()["code"] == "history_invalid"
+            assert CANARY not in response.text

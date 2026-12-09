@@ -20,6 +20,11 @@ from drtc_chatbot.contexts.consultation.domain.answer import (
     DraftAnswer,
     Outcome,
 )
+from drtc_chatbot.contexts.consultation.infrastructure.fake_analyzers import (
+    AdversarialQueryAnalyzer,
+    AnalyzerAttack,
+    OracleQueryAnalyzer,
+)
 from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
     ExtractiveAnswerGenerator,
 )
@@ -31,6 +36,15 @@ from tests.support import consultation_stack as stack
 OUTPUT = REPO_ROOT / "frontend" / "e2e" / "fixtures" / "consultation-streams.json"
 QUESTION = "¿Cuándo se cancela la habilitación de un vehículo para el servicio de transporte?"
 WITH_DNI = f"{QUESTION} DNI 45678912"  # a made-up number: the capture shows it hidden
+# Spec 006: a follow-up of the first question, rewritten (or not) by an offline analyzer.
+FOLLOW_UP = "¿Y se puede apelar esa decisión?"
+REWRITE = "¿Se puede apelar la cancelación de la habilitación de un vehículo para el servicio de transporte?"
+HISTORY = [
+    {
+        "question": QUESTION,
+        "conclusion": "La habilitación vehicular se cancela en los supuestos que establece la norma.",
+    }
+]
 
 
 class Scripted:
@@ -72,7 +86,7 @@ async def capture(url: str) -> None:
         Outcome.ANSWER,
         conclusion=(Claim("Se cancela siempre.", ClaimKind.RULE, (Citation("E99", None),)),),
     )
-    cases = {
+    cases: dict[str, tuple] = {  # type: ignore[type-arg]
         "answer": (words, ExtractiveAnswerGenerator(), WITH_DNI),
         "partial": (words, Partial(), QUESTION),
         "outOfScope": (words, Scripted(DraftAnswer(Outcome.OUT_OF_SCOPE)), QUESTION),
@@ -91,22 +105,44 @@ async def capture(url: str) -> None:
         "searchDegraded": (meaning, ExtractiveAnswerGenerator(), QUESTION),
         "providerFailed": (words, None, QUESTION),
         "error": (words, Scripted(error=RuntimeError("scripted failure")), QUESTION),
+        "followUp": (
+            words,
+            ExtractiveAnswerGenerator(),
+            FOLLOW_UP,
+            OracleQueryAnalyzer(REWRITE),
+        ),
+        "followUpCombined": (
+            words,
+            ExtractiveAnswerGenerator(),
+            FOLLOW_UP,
+            AdversarialQueryAnalyzer(AnalyzerAttack.INVENTS_ARTICLE),
+        ),
     }
     streams: dict[str, str] = {}
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://capture") as client:
-        for name, (retriever, generator, question) in cases.items():
+        for name, (retriever, generator, question, *analyzer) in cases.items():
             app.state.consultation = ConsultationModule(
-                ask_question=stack.consultation(retriever, generator)
+                ask_question=stack.consultation(retriever, generator, *analyzer)
             )
-            response = await client.post(
-                "/api/v1/consultations/stream", json={"question": question}
-            )
+            body: dict[str, object] = {"question": question}
+            if analyzer:
+                body["history"] = HISTORY
+            response = await client.post("/api/v1/consultations/stream", json=body)
             response.raise_for_status()
             streams[name] = response.text
     await container.aclose()
     OUTPUT.write_text(
-        json.dumps({"question": QUESTION, "streams": streams}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(
+            {
+                "question": QUESTION,
+                "followUp": {"question": FOLLOW_UP, "history": HISTORY},
+                "streams": streams,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
     for name, body in streams.items():

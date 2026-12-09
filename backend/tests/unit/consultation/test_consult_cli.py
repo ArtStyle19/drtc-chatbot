@@ -120,6 +120,9 @@ class Module:
             Outcome("invented_id", self._attacks_pass, "x"),
         ]
 
+    async def analyzer_attacks(self) -> list[Outcome]:
+        return [Outcome("follow_up_honest_control", True, "reformulated")]
+
     def search_send(self, questions: Any, /) -> Search | None:
         if not self.external_search:
             return None
@@ -233,7 +236,7 @@ def test_the_attack_gate_lists_every_check_and_fails_when_one_gets_through() -> 
 
     assert (
         ok.exit_code == 0
-        and "2 de 2 comprobaciones pasan" in ok.output
+        and "3 de 3 comprobaciones pasan" in ok.output  # the answers' and the follow-ups' checks
         and "✔ invented_id" in ok.output
     )
     assert bad.exit_code == 1 and "✘ invented_id" in bad.output

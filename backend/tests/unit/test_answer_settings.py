@@ -75,6 +75,7 @@ def test_in_production_an_external_provider_needs_the_data_policy_acknowledged()
         "answer_provider": "gemini",
         "gemini_api_key": GEMINI,
         "environment": Environment.PRODUCTION,
+        "feedback_secret": "f" * 48,
     }
 
     with pytest.raises(ValueError, match="DRTC_AI_DATA_POLICY_ACCEPTED=true is required"):
@@ -82,12 +83,16 @@ def test_in_production_an_external_provider_needs_the_data_policy_acknowledged()
     assert settings(**external, ai_data_policy_accepted=True).answer_provider == "gemini"
     assert (
         settings(
-            answer_provider="gemini", gemini_api_key=GEMINI, environment=Environment.STAGING
+            answer_provider="gemini",
+            gemini_api_key=GEMINI,
+            environment=Environment.STAGING,
+            feedback_secret="f" * 48,
         ).answer_provider
         == "gemini"
     )
     assert (
-        settings(environment=Environment.PRODUCTION).answer_provider == "none"
+        settings(environment=Environment.PRODUCTION, feedback_secret="f" * 48).answer_provider
+        == "none"
     )  # sending nothing needs no acknowledgement
 
 

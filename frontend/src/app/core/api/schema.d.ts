@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/consultations/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Votar un resultado (👍 / 👎 con motivo)
+         * @description Registra un voto sobre una respuesta o una abstención, con el comprobante `feedback.receipt` que trajo ese resultado. Se guardan el voto, el motivo y los datos técnicos del comprobante (resultado, proveedor, modelo); **nunca** la pregunta ni la respuesta. Votar otra vez reemplaza el voto. El comprobante vence a las 24 horas.
+         */
+        post: operations["vote_api_v1_consultations_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/consultations/stream": {
         parameters: {
             query?: never;
@@ -35,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Preguntar con avance por etapas (SSE)
-         * @description Mismo resultado que `POST /consultations`, pero con avance: cada evento es una línea `data:` con un JSON que lleva `type` (`stage`, `sources`, `answer`, `abstention` o `error`). Orden: etapas y `sources` (solo citas, antes de redactar) y **exactamente un** evento final. La respuesta no se transmite por palabras: se revela completa y ya validada. Cerrar la conexión cancela el trabajo y la llamada al proveedor. Una pregunta inválida o un límite excedido se responden como error HTTP normal (422, 429), antes de abrir el flujo.
+         * @description Mismo resultado que `POST /consultations`, pero con avance: cada evento es una línea `data:` con un JSON que lleva `type` (`stage`, `understanding`, `sources`, `answer`, `abstention` o `error`). En una pregunta de seguimiento, `understanding` dice con qué pregunta completa se buscará. Orden: etapas y `sources` (solo citas, antes de redactar) y **exactamente un** evento final. La respuesta no se transmite por palabras: se revela completa y ya validada. Cerrar la conexión cancela el trabajo y la llamada al proveedor. Una pregunta inválida o un límite excedido se responden como error HTTP normal (422, 429), antes de abrir el flujo.
          */
         post: operations["consult_stream_api_v1_consultations_stream_post"];
         delete?: never;
@@ -243,12 +263,16 @@ export interface components {
         AbstentionEventOut: {
             abstention: components["schemas"]["AbstentionOut"] | null;
             answer: components["schemas"]["AnswerOut"] | null;
+            /** @description Para votar este resultado (spec 006). */
+            feedback?: components["schemas"]["FeedbackTicketOut"] | null;
             generator: components["schemas"]["GeneratorOut"];
             /**
              * Outcome
              * @enum {string}
              */
             outcome: "answer" | "abstention";
+            /** @description Cómo se entendió la pregunta (ya ocultada). */
+            question?: components["schemas"]["QuestionOut"] | null;
             /** Redactions */
             redactions: components["schemas"]["RedactionOut"][];
             /** Request Id */
@@ -280,12 +304,16 @@ export interface components {
         AnswerEventOut: {
             abstention: components["schemas"]["AbstentionOut"] | null;
             answer: components["schemas"]["AnswerOut"] | null;
+            /** @description Para votar este resultado (spec 006). */
+            feedback?: components["schemas"]["FeedbackTicketOut"] | null;
             generator: components["schemas"]["GeneratorOut"];
             /**
              * Outcome
              * @enum {string}
              */
             outcome: "answer" | "abstention";
+            /** @description Cómo se entendió la pregunta (ya ocultada). */
+            question?: components["schemas"]["QuestionOut"] | null;
             /** Redactions */
             redactions: components["schemas"]["RedactionOut"][];
             /** Request Id */
@@ -379,10 +407,21 @@ export interface components {
         /** ConsultationIn */
         ConsultationIn: {
             /**
+             * History
+             * @description La conversación previa de la pestaña (spec 006): hasta 3 turnos, del más antiguo al más reciente. Solo orienta la reformulación de una pregunta de seguimiento: nunca es evidencia.
+             */
+            history?: components["schemas"]["PriorTurnIn"][];
+            /**
              * Question
              * @description La pregunta, de 1 a 600 caracteres. Viaja en el cuerpo, nunca en la dirección.
              */
             question: string;
+            /**
+             * Standalone
+             * @description Verdadero si la persona corrigió cómo se entendió su pregunta: se usa tal cual, sin reformular.
+             * @default false
+             */
+            standalone: boolean;
         };
         /**
          * ConsultationOut
@@ -391,12 +430,16 @@ export interface components {
         ConsultationOut: {
             abstention: components["schemas"]["AbstentionOut"] | null;
             answer: components["schemas"]["AnswerOut"] | null;
+            /** @description Para votar este resultado (spec 006). */
+            feedback?: components["schemas"]["FeedbackTicketOut"] | null;
             generator: components["schemas"]["GeneratorOut"];
             /**
              * Outcome
              * @enum {string}
              */
             outcome: "answer" | "abstention";
+            /** @description Cómo se entendió la pregunta (ya ocultada). */
+            question?: components["schemas"]["QuestionOut"] | null;
             /** Redactions */
             redactions: components["schemas"]["RedactionOut"][];
             /** Request Id */
@@ -519,6 +562,57 @@ export interface components {
             unverified: number;
             /** Verified Current */
             verified_current: number;
+        };
+        /**
+         * FeedbackIn
+         * @description A vote on one result (spec 006). Nothing of what was asked or answered travels or is kept.
+         */
+        FeedbackIn: {
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "up" | "down";
+            /**
+             * Reason
+             * @description Obligatorio con `down`, prohibido con `up`.
+             */
+            reason?: ("citation_wrong" | "incomplete" | "not_answered" | "abstained_wrongly" | "misunderstood" | "other") | null;
+            /**
+             * Receipt
+             * @description El comprobante `feedback.receipt` del resultado.
+             */
+            receipt: string;
+        };
+        /** FeedbackOut */
+        FeedbackOut: {
+            /**
+             * Changeable Until
+             * Format: date-time
+             * @description Hasta cuándo se puede cambiar el voto.
+             */
+            changeable_until: string;
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "up" | "down";
+            /** Reason */
+            reason: string | null;
+        };
+        /** FeedbackTicketOut */
+        FeedbackTicketOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             * @description Hasta cuándo se puede votar (24 horas).
+             */
+            expires_at: string;
+            /**
+             * Receipt
+             * @description Comprobante firmado para votar este resultado (opaco).
+             */
+            receipt: string;
         };
         /** GeneratorOut */
         GeneratorOut: {
@@ -732,6 +826,19 @@ export interface components {
              */
             entries: components["schemas"]["OutlineEntryOut"][];
         };
+        /** PriorTurnIn */
+        PriorTurnIn: {
+            /**
+             * Conclusion
+             * @description El texto de la Conclusión validada de ese turno (hasta 1.200 caracteres), o null si fue una abstención.
+             */
+            conclusion?: string | null;
+            /**
+             * Question
+             * @description La pregunta completa con la que se respondió ese turno (`question.used`), ya ocultada; 1-600 caracteres.
+             */
+            question: string;
+        };
         /** ProvisionDetailOut */
         ProvisionDetailOut: {
             approval_mode: components["schemas"]["ApprovalMode"];
@@ -825,6 +932,32 @@ export interface components {
             text: string;
             /** Title */
             title: string | null;
+        };
+        /**
+         * QuestionOut
+         * @description How the question was understood (spec 006). Both texts are ALREADY masked.
+         */
+        QuestionOut: {
+            /**
+             * Asked
+             * @description Lo que escribió la persona, ya ocultado: lo único que el navegador guarda.
+             */
+            asked: string;
+            /**
+             * Cause
+             * @description Por qué no se pudo reformular (solo con `combined`).
+             */
+            cause: ("rejected_reference" | "rejected_number" | "not_a_question" | "empty" | "too_long" | "failed" | "timeout" | "not_configured") | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "original" | "reformulated" | "corrected" | "combined";
+            /**
+             * Used
+             * @description La pregunta completa con la que se buscó y se redactó.
+             */
+            used: string;
         };
         /** ReadinessOut */
         ReadinessOut: {
@@ -1140,12 +1273,32 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "redacting" | "searching" | "reading" | "drafting" | "validating";
+            stage: "redacting" | "understanding" | "searching" | "reading" | "drafting" | "validating";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "stage";
+        };
+        /**
+         * UnderstandingEventOut
+         * @description How a follow-up was understood, before searching with it (spec 006). Already masked.
+         */
+        UnderstandingEventOut: {
+            /** Cause */
+            cause: ("rejected_reference" | "rejected_number" | "not_a_question" | "empty" | "too_long" | "failed" | "timeout" | "not_configured") | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "original" | "reformulated" | "corrected" | "combined";
+            /** Question */
+            question: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "understanding";
         };
         /** ValidationError */
         ValidationError: {
@@ -1200,7 +1353,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConsultationOut"];
                 };
             };
-            /** @description La pregunta está vacía o supera los 600 caracteres (`question_invalid`). */
+            /** @description La pregunta está vacía o supera los 600 caracteres (`question_invalid`), o la conversación previa no respeta sus límites (`history_invalid`). Nunca se repite el texto. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1209,6 +1362,51 @@ export interface operations {
             };
             /** @description Demasiadas consultas: `consultation_busy`, `rate_limited` (con `Retry-After`) o `daily_cap_reached`. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vote_api_v1_consultations_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description `receipt_invalid` (comprobante alterado o ajeno), `receipt_expired` o `feedback_invalid` (👎 sin motivo, 👍 con motivo, o un motivo que no corresponde al resultado). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `feedback_rate_limited` (con `Retry-After`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Los votos no están disponibles en este servidor. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1238,7 +1436,7 @@ export interface operations {
                     "text/event-stream": unknown;
                 };
             };
-            /** @description La pregunta está vacía o supera los 600 caracteres (`question_invalid`). */
+            /** @description La pregunta está vacía o supera los 600 caracteres (`question_invalid`), o la conversación previa no respeta sus límites (`history_invalid`). Nunca se repite el texto. */
             422: {
                 headers: {
                     [name: string]: unknown;

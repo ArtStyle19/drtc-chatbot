@@ -33,10 +33,12 @@ frontend/src/
     │   │   ├── data-access/   LookupApi + LookupStore (debounce, cancela la petición anterior)
     │   │   └── feature/       ReferenceSearch (combobox, vive en el encabezado de la aplicación)
     │   ├── search/       «Buscar en el texto»: búsqueda por contenido (spec 004)
-    │   └── consultation/ Consultas: respuestas citadas o abstención (spec 005)
+    │   └── consultation/ Consultas: conversación con respuestas citadas o abstención (specs 005-006)
     │       ├── data-access/   ConsultationApi (SSE sobre HttpClient) · SseParser (puro) · ConsultationStore
-    │       ├── feature/       ConsultationPage (pregunta, aviso de privacidad, etapas, resultado)
+    │       │                  · conversation (historyOf, puro) · ConversationStorage (sessionStorage) · FeedbackApi
+    │       ├── feature/       ConsultationPage (turnos, aviso de privacidad, etapas, caja de pregunta)
     │       └── ui/            StageProgress · AnswerCard · CitationChip · AbstentionNotice · SourcesList
+    │                          · UnderstoodNote · FeedbackButtons
     ├── shared/util/      instrument-labels (referencia de una norma, texto de la aprobación)
     └── testing/          fixtures y dobles (reader-fixtures, FakePdfLoader)
 ```
@@ -174,6 +176,11 @@ búfer). Verificado con la compilación de producción tras el nginx real (`206`
   disposición, y la frase de vigencia que escribe el servidor. **`AbstentionNotice`** muestra la causa y, si no se ocultó
   ningún dato, ofrece «Buscar en el texto» con la pregunta (los datos ocultados nunca viajan a la búsqueda).
 - **`CiteButton`** vive en `shared/ui` (lo usan el lector y las consultas) y copia la cita formal del servidor.
+- **Conversación (spec 006).** `ConsultationStore` guarda los turnos terminados (lo que devolvió el servidor, ya
+  ocultado) en `ConversationStorage` (`sessionStorage`: sobrevive a recargar, desaparece al cerrar la pestaña) y envía
+  con cada pregunta los 3 últimos (`historyOf`: pregunta completa y conclusión). `UnderstoodNote` muestra «Entendí su
+  pregunta como…» y «Corregir» (el texto vuelve a la caja y se envía con `standalone`). `FeedbackButtons`: 👍 en un clic,
+  👎 con un motivo que corresponde al resultado (las mismas reglas del servidor); el voto queda en el turno.
 - **Pruebas:** las e2e usan flujos SSE capturados del backend real (`e2e/fixtures/consultation-streams.json`, regenerados con
   `python -m tests.support.capture_streams`; una prueba del backend avisa si quedan desfasados); `E2E_REAL_API=1` corre el flujo
   contra el servidor de demostración (`tests.support.demo_server`) y exige que las etapas lleguen una a una.

@@ -66,7 +66,11 @@ identificador en inglés. Si un término nuevo aparece en una spec, se agrega aq
 
 | Término (ES) | Código (EN) | Definición |
 |---|---|---|
-| Conversación | `Conversation` | Secuencia de consultas de un actor. *(spec 006)* |
+| Conversación | `ConversationTurn[]` (navegador) | Los turnos de una pestaña. Vive solo en el navegador (spec 006); el servidor recibe hasta 3 turnos previos (`History`, `PriorTurn`) y no los guarda. |
+| Pregunta de seguimiento | `follow_up` | Una pregunta que depende de la conversación («¿y se puede apelar?»). |
+| Reformulación | `Understanding` / `QueryAnalyzer` | La pregunta completa con la que se busca y se redacta. Modos: original, reformulada, corregida (por la persona) o combinada (la anterior y la nueva juntas, cuando la reformulación no se pudo usar). |
+| Voto | `Vote` | 👍/👎 sobre un resultado, con un motivo de lista cerrada para 👎. Sin texto. |
+| Comprobante de voto | `FeedbackReceipts` | Datos técnicos de un resultado firmados por el servidor (HMAC), con vencimiento de 24 h. |
 | Consulta (pregunta + respuesta) | `Consultation` | Un intercambio: una pregunta y su respuesta o abstención (spec 005). |
 | Intención de la consulta | `QueryIntent` | Disposición exacta, concepto, requisitos, excepciones, comparación, caso práctico, fuera de alcance. *(futuro)* |
 | Elemento de evidencia | `EvidenceItem` | Una unidad de lectura completa que recibe el modelo, con su ID `E1…En` (lo asigna el servidor), su edición, sus páginas y su cita formal. |

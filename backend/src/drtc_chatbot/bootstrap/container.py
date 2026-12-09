@@ -4,6 +4,7 @@ Dependencies are wired by hand on purpose (ADR-0002): it keeps the wiring explic
 to read. Revisit a DI library (e.g. dishka) only when this file becomes hard to maintain.
 """
 
+import secrets
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -16,11 +17,21 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from drtc_chatbot.bootstrap.settings import Settings
 from drtc_chatbot.contexts.consultation.application.ask_question import AskQuestion, AskSettings
 from drtc_chatbot.contexts.consultation.application.evidence_pack import EvidencePackBuilder
+from drtc_chatbot.contexts.consultation.application.followup_evaluation import (
+    EvaluateFollowUps,
+    FollowUpCase,
+)
 from drtc_chatbot.contexts.consultation.application.limits import ConsultationLimits, LimitSettings
 from drtc_chatbot.contexts.consultation.application.ports import (
     AnswerGenerator,
     AnswersEvaluationStore,
     GoldenCaseSource,
+    QueryAnalyzer,
+)
+from drtc_chatbot.contexts.consultation.application.record_feedback import (
+    FeedbackRate,
+    FeedbackReport,
+    RecordFeedback,
 )
 from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import (
     CollectingSink,
@@ -30,6 +41,7 @@ from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import
 )
 from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy
 from drtc_chatbot.contexts.consultation.domain.evaluation import EvalCase
+from drtc_chatbot.contexts.consultation.domain.feedback import FeedbackReceipts
 from drtc_chatbot.contexts.consultation.domain.pricing import estimate_tokens, worst_case_cost
 from drtc_chatbot.contexts.consultation.infrastructure.answers_report_files import (
     AnswersReportFiles,
@@ -37,24 +49,36 @@ from drtc_chatbot.contexts.consultation.infrastructure.answers_report_files impo
 from drtc_chatbot.contexts.consultation.infrastructure.attack_gate import (
     AttackOutcome,
     PoisonedPackBuilder,
+    run_analyzer_attacks,
     run_attack_gate,
 )
 from drtc_chatbot.contexts.consultation.infrastructure.attacks import Attack
+from drtc_chatbot.contexts.consultation.infrastructure.chat_completions_analyzer import (
+    ChatCompletionsQueryAnalyzer,
+)
 from drtc_chatbot.contexts.consultation.infrastructure.chat_completions_generator import (
     ChatCompletionsAnswerGenerator,
 )
 from drtc_chatbot.contexts.consultation.infrastructure.eval_cache import CachingAnswerGenerator
+from drtc_chatbot.contexts.consultation.infrastructure.fake_analyzers import (
+    ContextJoiningAnalyzer,
+    OracleQueryAnalyzer,
+)
 from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
     AdversarialAnswerGenerator,
     ExtractiveAnswerGenerator,
     FixedOutcomeGenerator,
     OracleAnswerGenerator,
 )
+from drtc_chatbot.contexts.consultation.infrastructure.followup_report_files import (
+    FollowUpReportFiles,
+)
 from drtc_chatbot.contexts.consultation.infrastructure.golden_cases import EvaluationDatasets
 from drtc_chatbot.contexts.consultation.infrastructure.retrieval_evidence import (
     ExpectedUnitsInjector,
     RetrievalEvidence,
 )
+from drtc_chatbot.contexts.consultation.infrastructure.sql_feedback import SqlFeedbackStore
 from drtc_chatbot.contexts.consultation.infrastructure.structlog_metrics import StructlogMetricsSink
 from drtc_chatbot.contexts.identity.infrastructure.anonymous_identity_provider import (
     AnonymousIdentityProvider,
@@ -184,6 +208,8 @@ class ConsultationModule:
     """Use cases of the consultation context, as seen by its HTTP router and its CLI."""
 
     ask_question: AskQuestion
+    record_feedback: RecordFeedback | None = None  # spec 006
+    feedback_report: FeedbackReport | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,6 +260,12 @@ class ConsultationCliModule:
     ask: Callable[[str], AskSession | None]  # (provider)
     # None when searching by meaning sends nothing out (no provider, or an offline one).
     search_send: Callable[[Sequence[str]], SearchSend | None]
+    # Spec 006: the evaluation of follow-ups, its files, and what the real analyzer is.
+    follow_ups: Callable[[str, str], EvaluateFollowUps]  # (analyzer, retrieval)
+    follow_up_store: FollowUpReportFiles
+    describe_analyzer: Callable[[], GeneratorDescription | None]
+    analyzer_attacks: Callable[[], Awaitable[list[AttackOutcome]]]
+    feedback_report: FeedbackReport
     generators: tuple[str, ...] = field(default=("oracle", "extractive", "real"))
 
 
@@ -295,6 +327,38 @@ def build_answer_generator(settings: Settings) -> AnswerGenerator | None:
             timeout_seconds=settings.answer_timeout_seconds,
         )
     return None
+
+
+def build_query_analyzer(settings: Settings) -> QueryAnalyzer | None:
+    """Who rewrites follow-ups (spec 006): the same provider as the answers, with its FAST model."""
+    provider = settings.answer_provider
+    if provider == "fake":
+        return ContextJoiningAnalyzer()
+    if provider in {"openai", "gemini"}:
+        key = settings.openai_api_key if provider == "openai" else settings.gemini_api_key
+        if key is None:  # the settings validator already refuses this; kept so the type is honest
+            raise RuntimeError(f"DRTC_ANSWER_PROVIDER={provider} needs its API key")
+        model = settings.openai_fast_model if provider == "openai" else settings.gemini_fast_model
+        return ChatCompletionsQueryAnalyzer(
+            provider,
+            key,
+            model,
+            reasoning_effort=settings.reformulation_reasoning_effort,
+            max_output_tokens=settings.reformulation_max_output_tokens,
+            timeout_seconds=settings.reformulation_timeout_seconds,
+        )
+    return None
+
+
+def build_feedback_receipts(settings: Settings) -> FeedbackReceipts:
+    """Signs the receipts of the votes.
+
+    Without a configured secret (local/test only: the settings refuse it elsewhere) a random one per
+    process: votes for answers given before a restart are refused.
+    """
+    if settings.feedback_secret is not None:
+        return FeedbackReceipts(settings.feedback_secret.get_secret_value().encode())
+    return FeedbackReceipts(secrets.token_bytes(32))
 
 
 _EVALUATION_LIMITS = LimitSettings(
@@ -371,6 +435,8 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             vector_timeout_seconds=vector_timeout_seconds,
         )
 
+    receipts = build_feedback_receipts(settings)
+    feedback_store = SqlFeedbackStore(sessions)
     search = search_use_case(settings.search_vector_timeout_seconds)  # the search page
     consultation_search = search_use_case(settings.answer_search_timeout_seconds)
     ask_question = AskQuestion(
@@ -396,7 +462,12 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             max_output_tokens=settings.answer_max_output_tokens,
             answer_timeout_seconds=settings.answer_timeout_seconds,
             total_timeout_seconds=settings.consultation_total_timeout_seconds,
+            reformulation_timeout_seconds=settings.reformulation_timeout_seconds,
+            reformulation_max_output_tokens=settings.reformulation_max_output_tokens,
         ),
+        analyzer=build_query_analyzer(settings),
+        receipts=receipts,
+        now=clock.now,
     )
     datasets = EvaluationDatasets(settings.evaluation_dir)
     answers_store = AnswersReportFiles(settings.evaluation_dir)
@@ -494,6 +565,40 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             estimate_embedding_cost(tokens, embedding.model),
         )
 
+    def follow_ups(analyzer: str, retrieval: str) -> EvaluateFollowUps:
+        mode = SearchMode.LEXICAL if retrieval == "lexical" else SearchMode.HYBRID
+        real = build_query_analyzer(settings) if analyzer == "real" else None
+
+        def analyzer_for(case: FollowUpCase) -> QueryAnalyzer | None:
+            return OracleQueryAnalyzer(case.standalone) if analyzer == "oracle" else real
+
+        return EvaluateFollowUps(
+            source=datasets,
+            retriever=RetrievalEvidence(consultation_search, GetReadingUnit(reading), mode=mode),
+            analyzer_for=analyzer_for,
+            analyzer=analyzer,
+            timeout_seconds=settings.reformulation_timeout_seconds,
+            now=clock.now,
+            give_up_after=3 if analyzer == "real" else None,
+        )
+
+    def describe_analyzer() -> GeneratorDescription | None:
+        analyzer = build_query_analyzer(settings)
+        if analyzer is None or not analyzer.external:
+            return None
+        # The follow-up, three earlier turns at their limits and the instructions: an upper bound.
+        chars = 600 + 3 * (600 + 1_200) + 3_000
+        worst = worst_case_cost(
+            estimate_tokens(chars), settings.reformulation_max_output_tokens, analyzer.model
+        )
+        return GeneratorDescription(
+            provider=analyzer.provider,
+            model=analyzer.model,
+            external=True,
+            data_notice=analyzer.data_notice,
+            worst_case_cost_usd=worst,
+        )
+
     def describe(generator: str) -> GeneratorDescription | None:
         sample = EvalCase("describe", "", "golden", "draft", answerable=True)
         return describe_generator(settings, chosen_generator(generator, sample))
@@ -540,7 +645,16 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             jobs=jobs,
         ),
         retrieval=RetrievalModule(lookup_reference=lookup, search_passages=search),
-        consultation=ConsultationModule(ask_question=ask_question),
+        consultation=ConsultationModule(
+            ask_question=ask_question,
+            record_feedback=RecordFeedback(
+                feedback_store,
+                receipts,
+                FeedbackRate(settings.feedback_rate_per_minute, monotonic=time.monotonic),
+                now=clock.now,
+            ),
+            feedback_report=FeedbackReport(feedback_store),
+        ),
         consultation_cli=ConsultationCliModule(
             datasets=datasets,
             store=answers_store,
@@ -550,6 +664,11 @@ def build_container(settings: Settings, *, remember_queries: bool = False) -> Co
             attack_gate=attack_gate,
             search_send=search_send,
             ask=cli_ask,
+            follow_ups=follow_ups,
+            follow_up_store=FollowUpReportFiles(settings.evaluation_dir),
+            describe_analyzer=describe_analyzer,
+            analyzer_attacks=run_analyzer_attacks,
+            feedback_report=FeedbackReport(feedback_store),
         ),
         retrieval_cli=RetrievalCliModule(
             run_evaluation=RunEvaluation(directory),

@@ -16,8 +16,12 @@ flowchart TD
   C -->|sin respaldo| AB
 ```
 
-Pendiente (**spec 006**): preguntas de seguimiento, análisis y reformulación de la consulta (`QueryAnalyzer`), resultado
-«aclaración». Pendiente de datos: reordenador (solo si la evaluación lo justifica).
+**Seguimiento (spec 006)**: con conversación previa (hasta 3 turnos, del navegador), antes de ocultar y buscar un
+`QueryAnalyzer` reescribe la pregunta para que se entienda sola; el dominio la rechaza si no es una pregunta o si agrega
+referencias o cifras que nadie escribió, y entonces se buscan la pregunta anterior y la nueva juntas. Desde ahí el flujo
+es el de arriba: la redacción recibe la pregunta completa y la evidencia nueva, nunca la conversación ([ADR-0016](adr/0016-follow-ups-and-feedback.md)).
+
+Pendiente: resultado «aclaración» (preguntar antes de responder) y, solo si la evaluación lo justifica, un reordenador.
 
 ## Decisiones clave
 

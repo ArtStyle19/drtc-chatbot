@@ -7,7 +7,11 @@ logged or stored (constitution VI): only its length may be recorded.
 from drtc_chatbot.shared_kernel.domain import InvariantViolationError
 
 MIN_QUERY_CHARS = 1
-MAX_QUERY_CHARS = 300
+# What the application searches with: a consultation question can be 600 characters (spec 005) and it is
+# searched whole. With 300, a longer question ended in an unexpected error and lost its reference (spec 006, R4).
+MAX_QUERY_CHARS = 600
+# What a person may type in the search and reference boxes (spec 004): one box, one rule.
+SEARCH_BOX_MAX_CHARS = 300
 
 
 def validate_query(text: str) -> str:

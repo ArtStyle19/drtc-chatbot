@@ -25,6 +25,9 @@ con el camino propuesto. Nada de esto se ha construido todavía. Detalle y orige
 | Latencia | Medido en el plan gratuito: p50 9,6 s, **p95 21 s** (la meta es 15 s); la búsqueda del vector puede pasar de 3 s | Proyecto de pago; medir de nuevo. La consulta espera el vector 8 s (`DRTC_ANSWER_SEARCH_TIMEOUT_SECONDS`) |
 | Plan gratuito saturado | `gemini-3.8-flash` respondió 503/429; `flash-lite` tuvo 3 saturaciones en 61 | Proyecto de pago; el modelo se cambia con `DRTC_GEMINI_ANSWER_MODEL` |
 | Réplicas | La aplicación no guarda estado de consulta: escala en horizontal (los topes no) | Varias réplicas detrás del proxy |
+| Comprobantes de voto | Sin `DRTC_FEEDBACK_SECRET`, cada proceso firma con un secreto propio y aleatorio (solo local) | En staging/producción es obligatorio: el **mismo** en todas las réplicas, en los secretos del entorno; rotarlo invalida los votos pendientes (24 h) |
+| Votos | Tope de ritmo en memoria por proceso; la tabla crece sin límite | `limit_req` en `/api/v1/consultations/feedback`; política de retención cuando la haya |
+| Seguimientos | Cada uno hace una llamada más (modelo rápido), con su propio tiempo límite (6 s) | Medir la demora añadida con usuarios reales; si molesta, bajar el tiempo límite (degrada a «preguntas juntas») |
 | Conexiones a la base | Pool por defecto; ninguna sesión queda abierta durante la llamada al modelo | `pool_size` configurable cuando haya carga real |
 | Cierre ordenado | `uvicorn` sin tiempo de gracia: un despliegue corta los flujos SSE abiertos | `--timeout-graceful-shutdown 30` |
 | Vectores | Búsqueda exacta (milisegundos con 2.896) | Con un corpus mucho mayor, índice aproximado; `vector` de pgvector indexa hasta 2.000 dimensiones y Gemini da 3.072: reducir con `output_dimensionality` o usar `halfvec` |

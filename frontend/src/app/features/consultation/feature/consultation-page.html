@@ -4,54 +4,76 @@
     <h1 id="consultas-titulo" class="h1">Pregunte sobre la normativa de transporte</h1>
     <p class="lead">
       La respuesta se redacta solo con las tres normas cargadas y cada afirmación muestra las
-      palabras de la norma que la respaldan.
+      palabras de la norma que la respaldan. Puede seguir preguntando sobre lo mismo.
       <strong>Herramienta orientativa: no es opinión legal oficial.</strong>
     </p>
   </header>
 
-  <form class="ask" (submit)="submit($event)">
-    <label for="pregunta" class="label">Su pregunta</label>
-    <textarea
-      id="pregunta"
-      name="question"
-      rows="4"
-      spellcheck="true"
-      class="box"
-      aria-describedby="pregunta-privacidad pregunta-contador"
-      [attr.maxlength]="maxLength"
-      [value]="question()"
-      (input)="onInput($event)"
-    ></textarea>
-    <p id="pregunta-privacidad" class="privacy">
-      El texto puede enviarse a un servicio externo para buscar y para redactar la respuesta. Se
-      ocultan DNI, RUC, teléfonos, correos y placas, pero <strong>no los nombres</strong>: no los
-      escriba. La pregunta y la respuesta no se guardan.
-    </p>
-    <div class="row">
-      <span id="pregunta-contador" class="counter">{{ remaining() }} caracteres restantes</span>
-      <button type="submit" class="submit" [disabled]="!canAsk()">Preguntar</button>
-    </div>
-    @if (store.status() === 'idle' && !question()) {
-      <ul class="examples" aria-label="Ejemplos de preguntas">
-        @for (example of examples; track example) {
-          <li>
-            <button type="button" class="example" (click)="useExample(example)">
-              {{ example }}
-            </button>
-          </li>
-        }
-      </ul>
-    }
-  </form>
+  @if (store.turns().length > 0) {
+    <ol class="thread" aria-label="Conversación">
+      @for (turn of store.turns(); track turn.id; let last = $last) {
+        <li class="turn">
+          <p class="asked"><span class="sr-only">Usted preguntó: </span>{{ turn.asked }}</p>
+          @if (turn.result.question; as understood) {
+            <drtc-understood-note
+              [used]="understood.used"
+              [mode]="understood.mode"
+              [cause]="understood.cause ?? null"
+              [correctable]="last && !store.isStreaming()"
+              (corrected)="correct($event)"
+            />
+          }
+          @if (hiddenOf(turn.result.redactions); as hidden) {
+            <p class="redacted" role="note">{{ hidden }}</p>
+          }
+          @if (turn.result.generator.demo) {
+            <p class="demo" role="note">
+              <strong>Modo demostración:</strong> esta respuesta se arma copiando frases de las
+              normas, sin inteligencia artificial.
+            </p>
+          }
+          @if (turn.result.answer; as answer) {
+            <drtc-answer-card [answer]="answer" [sources]="turn.result.sources" />
+          }
+          @if (turn.result.abstention; as abstention) {
+            <drtc-abstention-notice
+              [abstention]="abstention"
+              [sources]="turn.result.sources"
+              [question]="handoverOf(turn)"
+              [retryable]="last && store.status() === 'done'"
+              (retried)="store.retry()"
+            />
+          }
+          @if (turn.result.feedback) {
+            <drtc-feedback-buttons
+              [outcome]="outcomeOf(turn)"
+              [followUp]="!!turn.result.question && turn.result.question.mode !== 'original'"
+              [vote]="turn.vote"
+              (voted)="store.vote(turn.id, $event.rating, $event.reason)"
+            />
+          }
+        </li>
+      }
+    </ol>
+  }
 
   <div class="result" [attr.aria-busy]="store.isStreaming()">
-    @if (hidden()) {
-      <p class="redacted" role="note">{{ hidden() }}</p>
+    @if (store.isStreaming() || store.status() === 'error') {
+      <p class="asked"><span class="sr-only">Usted preguntó: </span>{{ asked() }}</p>
     }
-
     @if (store.isStreaming()) {
+      @if (store.understood(); as understood) {
+        <drtc-understood-note
+          [used]="understood.question"
+          [mode]="understood.mode"
+          [cause]="understood.cause ?? null"
+        />
+      }
+      @if (hiddenOf(store.redactions()); as hidden) {
+        <p class="redacted" role="note">{{ hidden }}</p>
+      }
       <section class="progress" aria-label="Avance de la consulta">
-        <drtc-stage-progress [stage]="store.stage()" />
+        <drtc-stage-progress [stage]="store.stage()" [followUp]="store.followUp()" />
         @if (store.sources().length > 0) {
           <drtc-sources-list
             class="found"
@@ -68,25 +90,60 @@
         <button type="button" class="retry" (click)="store.retry()">Reintentar</button>
       </div>
     }
+  </div>
 
-    @if (store.result() && store.generator()?.demo) {
-      <p class="demo" role="note">
-        <strong>Modo demostración:</strong> esta respuesta se arma copiando frases de las normas,
-        sin inteligencia artificial.
+  <form class="ask" (submit)="submit($event)">
+    <label for="pregunta" class="label">
+      {{ store.turns().length > 0 ? 'Su siguiente pregunta' : 'Su pregunta' }}
+    </label>
+    <textarea
+      #box
+      id="pregunta"
+      name="question"
+      rows="4"
+      spellcheck="true"
+      class="box"
+      aria-describedby="pregunta-privacidad pregunta-contador"
+      [attr.maxlength]="maxLength"
+      [value]="question()"
+      (input)="onInput($event)"
+    ></textarea>
+    <p id="pregunta-privacidad" class="privacy">
+      El texto puede enviarse a un servicio externo para buscar y para redactar la respuesta; en una
+      pregunta de seguimiento también van las preguntas anteriores y sus conclusiones. Se ocultan
+      DNI, RUC, teléfonos, correos y placas, pero <strong>no los nombres</strong>: no los escriba.
+      Las preguntas y las respuestas no se guardan en el servidor: la conversación queda solo en
+      esta pestaña y se borra al cerrarla.
+    </p>
+    @if (standalone()) {
+      <p class="note" role="note">Se usará tal como la escriba, sin volver a interpretarla.</p>
+    }
+    @if (store.beyondContext()) {
+      <p class="note" role="note">
+        Para entender una pregunta de seguimiento se usan solo las 3 consultas más recientes.
       </p>
     }
-
-    @if (store.answer(); as answer) {
-      <drtc-answer-card [answer]="answer" [sources]="store.shownSources()" />
+    <div class="row">
+      <span id="pregunta-contador" class="counter">{{ remaining() }} caracteres restantes</span>
+      <div class="buttons">
+        @if (store.turns().length > 0 && !store.isStreaming()) {
+          <button type="button" class="secondary" (click)="newConversation()">
+            Nueva conversación
+          </button>
+        }
+        <button type="submit" class="submit" [disabled]="!canAsk()">Preguntar</button>
+      </div>
+    </div>
+    @if (store.turns().length === 0 && store.status() === 'idle' && !question()) {
+      <ul class="examples" aria-label="Ejemplos de preguntas">
+        @for (example of examples; track example) {
+          <li>
+            <button type="button" class="example" (click)="useExample(example)">
+              {{ example }}
+            </button>
+          </li>
+        }
+      </ul>
     }
-
-    @if (store.abstention(); as abstention) {
-      <drtc-abstention-notice
-        [abstention]="abstention"
-        [sources]="store.shownSources()"
-        [question]="handover()"
-        (retried)="store.retry()"
-      />
-    }
-  </div>
+  </form>
 </section>

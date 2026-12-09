@@ -196,7 +196,10 @@ async def test_the_debug_view_exists_in_development_and_is_ignored_in_production
         await prepared(container)
         shown = (await get(client, q="multa", debug="true")).json()
     async with open_stack(
-        full_corpus, embedding_provider="none", environment=Environment.PRODUCTION
+        full_corpus,
+        embedding_provider="none",
+        environment=Environment.PRODUCTION,
+        feedback_secret="f" * 48,
     ) as (client, container):
         await prepared(container)
         hidden = (await get(client, q="multa", debug="true")).json()

@@ -5,7 +5,7 @@ import contextlib
 from collections.abc import AsyncIterable, AsyncIterator
 from typing import Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.sse import EventSourceResponse
 
 from drtc_chatbot.contexts.consultation.application.dto import (
@@ -14,6 +14,7 @@ from drtc_chatbot.contexts.consultation.application.dto import (
     AnswerEvent,
     ConsultationEvent,
 )
+from drtc_chatbot.contexts.consultation.domain.feedback import FeedbackReason, Rating
 from drtc_chatbot.contexts.consultation.presentation.http.dependencies import (
     Consultation,
     PreparedQuestion,
@@ -22,6 +23,8 @@ from drtc_chatbot.contexts.consultation.presentation.http.schemas import (
     ConsultationEventOut,
     ConsultationIn,
     ConsultationOut,
+    FeedbackIn,
+    FeedbackOut,
     to_event_out,
 )
 from drtc_chatbot.shared_kernel.presentation.http import CurrentActor
@@ -33,7 +36,10 @@ _DISCONNECT_POLL_SECONDS = 0.25
 
 _PROBLEMS: dict[int | str, dict[str, Any]] = {
     422: {
-        "description": "La pregunta está vacía o supera los 600 caracteres (`question_invalid`)."
+        "description": (
+            "La pregunta está vacía o supera los 600 caracteres (`question_invalid`), o la conversación "
+            "previa no respeta sus límites (`history_invalid`). Nunca se repite el texto."
+        )
     },
     429: {
         "description": (
@@ -99,7 +105,9 @@ async def last_event(
 async def consult(
     body: ConsultationIn, request: Request, actor: CurrentActor, use_cases: Consultation
 ) -> ConsultationOut | Response:
-    stream = use_cases.ask_question.execute(actor, body.question)
+    stream = use_cases.ask_question.execute(
+        actor, body.question, history=body.history_pairs(), standalone=body.standalone
+    )
     event = await last_event(stream, request)
     request_id = getattr(request.state, "request_id", None)
     if event is None:
@@ -111,12 +119,51 @@ async def consult(
 
 
 @router.post(
+    "/feedback",
+    response_model=FeedbackOut,
+    summary="Votar un resultado (👍 / 👎 con motivo)",
+    description=(
+        "Registra un voto sobre una respuesta o una abstención, con el comprobante `feedback.receipt` que "
+        "trajo ese resultado. Se guardan el voto, el motivo y los datos técnicos del comprobante (resultado, "
+        "proveedor, modelo); **nunca** la pregunta ni la respuesta. Votar otra vez reemplaza el voto. El "
+        "comprobante vence a las 24 horas."
+    ),
+    responses={
+        422: {
+            "description": (
+                "`receipt_invalid` (comprobante alterado o ajeno), `receipt_expired` o `feedback_invalid` "
+                "(👎 sin motivo, 👍 con motivo, o un motivo que no corresponde al resultado)."
+            )
+        },
+        429: {"description": "`feedback_rate_limited` (con `Retry-After`)."},
+        503: {"description": "Los votos no están disponibles en este servidor."},
+    },
+)
+async def vote(body: FeedbackIn, actor: CurrentActor, use_cases: Consultation) -> FeedbackOut:
+    record = use_cases.record_feedback
+    if record is None:
+        raise HTTPException(status_code=503, detail="Los votos no están disponibles.")
+    recorded = await record.execute(
+        actor,
+        body.receipt,
+        Rating(body.rating),
+        FeedbackReason(body.reason) if body.reason else None,
+    )
+    return FeedbackOut(
+        rating=recorded.rating.value,
+        reason=recorded.reason.value if recorded.reason else None,
+        changeable_until=recorded.changeable_until,
+    )
+
+
+@router.post(
     "/stream",
     response_class=EventSourceResponse,
     summary="Preguntar con avance por etapas (SSE)",
     description=(
         "Mismo resultado que `POST /consultations`, pero con avance: cada evento es una línea `data:` con un "
-        "JSON que lleva `type` (`stage`, `sources`, `answer`, `abstention` o `error`). Orden: etapas y "
+        "JSON que lleva `type` (`stage`, `understanding`, `sources`, `answer`, `abstention` o `error`). "
+        "En una pregunta de seguimiento, `understanding` dice con qué pregunta completa se buscará. Orden: etapas y "
         "`sources` (solo citas, antes de redactar) y **exactamente un** evento final. La respuesta no se "
         "transmite por palabras: se revela completa y ya validada. Cerrar la conexión cancela el trabajo y la "
         "llamada al proveedor. Una pregunta inválida o un límite excedido se responden como error HTTP normal "

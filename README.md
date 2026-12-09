@@ -8,11 +8,13 @@ Regional de Transportes y Comunicaciones de Puno. Sirve para tres cosas:
 2. **Leer y ubicar** partes concretas de las normas (p. ej. "artículo 218 del TUO de la LPAG").
 3. **Explicar** conceptos, distinguiendo siempre texto normativo, interpretación y recomendación.
 
-> **Estado:** Sprint 4 terminado (Sprint 5 en curso: preguntas de seguimiento y votos). Los tres PDF se convierten en
+> **Estado:** Sprint 5 terminado: el release R2 (consultas citadas) está completo para un piloto interno. Los tres PDF se convierten en
 > disposiciones estructuradas con página exacta (`make ingest`) y el personal puede **leerlas** (Biblioteca, índice, sello de
 > vigencia, la **página del PDF con el pasaje resaltado** —*Folio*—, búsqueda por referencia `art. 5 Ley 27181` y «Copiar
 > cita»), **buscar por contenido** con sus propias palabras (`/buscar`) y, desde el Sprint 4, **preguntar** (`/consultas`):
-> el asistente responde con citas que el servidor comprueba contra el texto de la norma, o se abstiene y dice por qué. Las
+> el asistente responde con citas que el servidor comprueba contra el texto de la norma, o se abstiene y dice por qué;
+> desde el Sprint 5 se puede **seguir preguntando** («¿y se puede apelar?») y **votar** cada respuesta (👍/👎, sin
+> guardar texto). La conversación vive solo en la pestaña del navegador. Las
 > respuestas necesitan un proveedor explícito (`DRTC_ANSWER_PROVIDER=gemini|openai`; `fake` es una demostración sin IA) y la
 > búsqueda por significado una clave de OpenAI o Gemini; sin ella se busca por palabras y se avisa. Antes de preguntar, se
 > ocultan DNI, RUC, teléfonos, correos y placas; los nombres no se pueden ocultar.

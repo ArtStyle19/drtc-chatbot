@@ -1,12 +1,15 @@
 """Scripted ports for the use-case tests: spies that remember what they were given."""
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from drtc_chatbot.contexts.consultation.application.ask_question import AskQuestion, AskSettings
 from drtc_chatbot.contexts.consultation.application.dto import (
     ConsultationEvent,
     Generation,
     GenerationRequest,
+    Reformulation,
+    ReformulationRequest,
     RetrievedEvidence,
     RetrievedNode,
     RetrievedUnit,
@@ -17,10 +20,13 @@ from drtc_chatbot.contexts.consultation.application.metrics import ConsultationM
 from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy
 from drtc_chatbot.contexts.consultation.domain.answer import DraftAnswer
 from drtc_chatbot.contexts.consultation.domain.evidence import Verification
+from drtc_chatbot.contexts.consultation.domain.feedback import FeedbackReceipts
 from drtc_chatbot.shared_kernel.application import Actor, ActorKind
 from tests.unit.consultation.factories import RENAT_70, TUO_218_2
 
 ACTOR = Actor("anonymous:test", ActorKind.ANONYMOUS)
+NOW = datetime(2026, 12, 4, 15, 0, tzinfo=UTC)
+RECEIPTS = FeedbackReceipts(b"t" * 32)
 
 
 def retrieved_node(
@@ -113,6 +119,36 @@ class SpyGenerator:
 
 
 @dataclass
+class SpyAnalyzer:
+    """Proposes a fixed rewrite (or fails) and remembers what it was given."""
+
+    text: str | None = None
+    error: Exception | None = None
+    delay: float = 0.0
+    external: bool = False
+    provider: str = "fake"
+    model: str = "fake-analyzer"
+    data_notice: str | None = None
+    received: list[ReformulationRequest] = field(default_factory=list)
+
+    async def reformulate(self, request: ReformulationRequest) -> Reformulation:
+        import asyncio
+
+        self.received.append(request)
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        if self.error is not None:
+            raise self.error
+        return Reformulation(
+            self.text if self.text is not None else request.question,
+            tokens_in=300,
+            tokens_out=40,
+            usage_estimated=False,
+            latency_ms=3.0,
+        )
+
+
+@dataclass
 class MemorySink:
     records: list[ConsultationMetrics] = field(default_factory=list)
 
@@ -139,6 +175,8 @@ def build(
     limits: ConsultationLimits | None = None,
     settings: AskSettings = AskSettings(),
     timer: Ticker | None = None,
+    analyzer: object | None = None,
+    receipts: FeedbackReceipts | None = RECEIPTS,
 ) -> AskQuestion:
     clock = timer or Ticker()
     guard = limits or ConsultationLimits(
@@ -153,8 +191,22 @@ def build(
         metrics=sink,
         settings=settings,
         timer=clock,
+        analyzer=analyzer,  # type: ignore[arg-type]
+        receipts=receipts,
+        now=lambda: NOW,
     )
 
 
-async def collect(use_case: AskQuestion, question: str) -> list[ConsultationEvent]:
-    return [event async for event in use_case.execute(ACTOR, question)]
+async def collect(
+    use_case: AskQuestion,
+    question: str,
+    *,
+    history: list[tuple[str, str | None]] | None = None,
+    standalone: bool = False,
+) -> list[ConsultationEvent]:
+    return [
+        event
+        async for event in use_case.execute(
+            ACTOR, question, history=history or [], standalone=standalone
+        )
+    ]

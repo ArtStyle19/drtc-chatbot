@@ -7,6 +7,7 @@ nor by the fakes, only by the database tests. This builds the real container and
 import pytest
 
 from drtc_chatbot.bootstrap.container import build_container
+from drtc_chatbot.contexts.consultation.domain.feedback import FeedbackReceipts
 from tests.conftest import make_settings
 
 GEMINI = "gemini-test-NOT-A-REAL-KEY-0123456789"  # a fake key
@@ -50,3 +51,43 @@ async def test_a_consultation_waits_longer_for_the_vector_than_the_search_page()
     assert consultation._timeout == 8.0
     assert consultation is not page
     await container.aclose()
+
+
+@pytest.mark.spec("006-FR-002")
+@pytest.mark.parametrize(
+    ("provider", "analyzer", "model"),
+    [
+        ("none", None, None),
+        ("fake", "fake", "context-joining"),
+        ("gemini", "gemini", "gemini-3.5-flash-lite"),
+    ],
+)
+async def test_follow_ups_are_rewritten_by_the_fast_model_of_the_answer_provider(
+    provider: str, analyzer: str | None, model: str | None
+) -> None:
+    container = build_container(
+        make_settings(embedding_provider="fake", answer_provider=provider, gemini_api_key=GEMINI)
+    )
+
+    built = container.consultation.ask_question._analyzer  # type: ignore[attr-defined]
+
+    assert (built.provider if built else None, built.model if built else None) == (analyzer, model)
+    assert container.consultation.ask_question._receipts is not None  # type: ignore[attr-defined]
+    await container.aclose()
+
+
+@pytest.mark.spec("006-FR-015")
+async def test_a_configured_feedback_secret_signs_the_receipts_of_every_process_alike() -> None:
+    secret = "s" * 48
+    one = build_container(make_settings(embedding_provider="fake", feedback_secret=secret))
+    two = build_container(make_settings(embedding_provider="fake", feedback_secret=secret))
+    three = build_container(make_settings(embedding_provider="fake"))
+
+    receipts = [c.consultation.ask_question._receipts for c in (one, two, three)]  # type: ignore[attr-defined]
+
+    assert all(isinstance(r, FeedbackReceipts) for r in receipts)
+    assert receipts[0]._secret == receipts[1]._secret == secret.encode()
+    assert receipts[2]._secret != secret.encode()
+    assert len(receipts[2]._secret) == 32
+    for container in (one, two, three):
+        await container.aclose()

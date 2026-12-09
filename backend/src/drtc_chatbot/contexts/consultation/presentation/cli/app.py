@@ -7,9 +7,11 @@ explicit yes; without a terminal and without ``--yes`` nothing is sent (exit cod
 import asyncio
 import json
 import sys
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
-from typing import Annotated, Protocol, TypeVar
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any, Protocol, TypeVar
 
 import typer
 
@@ -20,9 +22,20 @@ from drtc_chatbot.contexts.consultation.application.dto import (
     ConsultationResult,
     ErrorEvent,
 )
+from drtc_chatbot.contexts.consultation.application.followup_evaluation import (
+    ANALYZERS,
+    EvaluateFollowUps,
+    FollowUpCase,
+    FollowUpReport,
+    compare_follow_ups,
+)
 from drtc_chatbot.contexts.consultation.application.ports import (
     AnswersEvaluationStore,
     GoldenCaseSource,
+)
+from drtc_chatbot.contexts.consultation.application.record_feedback import (
+    FeedbackGroup,
+    FeedbackReport,
 )
 from drtc_chatbot.contexts.consultation.application.report import AnswersReport
 from drtc_chatbot.contexts.consultation.application.run_answer_evaluation import (
@@ -97,6 +110,12 @@ class AskSession(Protocol):
     def info(self) -> GeneratorInfo | None: ...
 
 
+class FollowUpStore(Protocol):
+    def read_baseline(self, key: str, /) -> Mapping[str, Any]: ...
+    def write_baseline(self, key: str, report: FollowUpReport, /, *, reason: str) -> None: ...
+    def write_report(self, report: FollowUpReport, /) -> tuple[Path, Path]: ...
+
+
 class ConsultationCliModule(Protocol):
     @property
     def datasets(self) -> GoldenCaseSource: ...
@@ -113,6 +132,13 @@ class ConsultationCliModule(Protocol):
         self, retrieval: str, actor: Actor, case: EvalCase, /
     ) -> Awaitable[Sequence[AttackResult]]: ...
     def ask(self, provider: str, /) -> AskSession | None: ...
+    def follow_ups(self, analyzer: str, retrieval: str, /) -> EvaluateFollowUps: ...
+    @property
+    def follow_up_store(self) -> FollowUpStore: ...
+    def describe_analyzer(self) -> GeneratorInfo | None: ...
+    def analyzer_attacks(self) -> Awaitable[Sequence[AttackResult]]: ...
+    @property
+    def feedback_report(self) -> FeedbackReport: ...
 
 
 ModuleFactory = Callable[[], AbstractAsyncContextManager[ConsultationCliModule]]
@@ -440,7 +466,10 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
         if retrieval == "hybrid":  # the same question for every attack: it is embedded once
             search = module.search_send([cases[0].question])
             _confirm_what_leaves(1, search=search, generator=None, yes=yes)
-        outcomes = await module.attack_gate(retrieval, ACTOR, cases[0])
+        outcomes = [
+            *await module.attack_gate(retrieval, ACTOR, cases[0]),
+            *await module.analyzer_attacks(),  # spec 006: rewrites of follow-ups
+        ]
         failed = [o for o in outcomes if not o.passed]
         for outcome in outcomes:
             mark = "✔" if outcome.passed else "✘"
@@ -451,5 +480,159 @@ def build_app(module_factory: ModuleFactory) -> typer.Typer:
             err=bool(failed),
         )
         return 1 if failed else 0
+
+    @app.command("feedback-report")
+    def feedback_report_cmd(
+        since: Annotated[
+            str | None, typer.Option(help="Solo los votos desde esta fecha (AAAA-MM-DD).")
+        ] = None,
+    ) -> None:
+        """Resume los votos 👍/👎 (spec 006): satisfacción y motivos, sin ningún texto."""
+        try:
+            start = datetime.fromisoformat(since).replace(tzinfo=UTC) if since else None
+        except ValueError:
+            raise typer.BadParameter("--since debe ser una fecha AAAA-MM-DD.") from None
+
+        def line(name: str, group: FeedbackGroup) -> str:
+            reasons = ", ".join(f"{k} {v}" for k, v in group.reasons.items()) or "—"
+            return f"  {name}: {group.votes} votos, 👍 {_pct(group.satisfaction)} · motivos de 👎: {reasons}"
+
+        async def action(module: ConsultationCliModule) -> int:
+            summary = await module.feedback_report.execute(since=start)
+            total = summary.total
+            if total.votes == 0:
+                typer.echo("Todavía no hay votos.")
+                return 0
+            typer.echo(
+                f"Votos: {total.votes} · satisfacción (👍 / total) {_pct(total.satisfaction)} "
+                "(meta del piloto: 80 %)"
+            )
+            for title, groups in (
+                ("Por resultado", summary.by_outcome),
+                ("Por proveedor y modelo", summary.by_model),
+                ("Por tipo de pregunta", summary.by_follow_up),
+            ):
+                typer.echo(f"{title}:")
+                for name, group in groups.items():
+                    typer.echo(line(name, group))
+            return 0
+
+        code = run(action)
+        if code:
+            raise typer.Exit(code)
+
+    @app.command("eval-followups")
+    def eval_followups_cmd(
+        analyzer: Annotated[
+            str, typer.Option(help="none, combined, oracle (sin red) o real (el modelo rápido).")
+        ] = "oracle",
+        retrieval: Annotated[str, typer.Option(help="lexical (sin red) o hybrid.")] = "lexical",
+        limit: Annotated[int | None, typer.Option(help="Solo las primeras N.")] = None,
+        report: Annotated[bool, typer.Option("--report", help="Escribe el informe.")] = False,
+        check_baseline: Annotated[
+            bool, typer.Option("--check-baseline", help="Falla si empeora.")
+        ] = False,
+        write_baseline: Annotated[
+            bool, typer.Option("--write-baseline", help="Fija estas cifras como línea base.")
+        ] = False,
+        reason: Annotated[str | None, typer.Option("--reason", help="Motivo del cambio.")] = None,
+        tolerance: Annotated[float, typer.Option(help="Caída permitida.")] = DEFAULT_TOLERANCE,
+        yes: Annotated[
+            bool, typer.Option("--yes", help="Confirma el envío al proveedor externo.")
+        ] = False,
+    ) -> None:
+        """Mide si la búsqueda encuentra lo que pide una pregunta de seguimiento (spec 006)."""
+        if analyzer not in ANALYZERS:
+            raise typer.BadParameter(f"--analyzer debe ser uno de: {', '.join(ANALYZERS)}.")
+        if retrieval not in RETRIEVALS:
+            raise typer.BadParameter(f"--retrieval debe ser uno de: {', '.join(RETRIEVALS)}.")
+        if write_baseline and not (reason and reason.strip()):
+            raise typer.BadParameter("--write-baseline exige --reason con el motivo del cambio.")
+
+        async def action(module: ConsultationCliModule) -> int:
+            info = module.describe_analyzer() if analyzer == "real" else None
+            if analyzer == "real" and info is None:
+                typer.secho(
+                    "Error: DRTC_ANSWER_PROVIDER no tiene un analizador externo para una corrida real.",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
+                return 1
+
+            async def confirm(cases: Sequence[FollowUpCase]) -> bool:
+                # What is searched is decided on the way; the follow-up plus the previous question bounds it.
+                searched = [f"{c.question} {c.turns[-1][0]}" for c in cases]
+                search = module.search_send(searched) if retrieval == "hybrid" else None
+                if search is None and info is None:
+                    return True
+                if search is not None:
+                    if search.data_notice:
+                        typer.secho(f"Aviso: {search.data_notice}", fg=typer.colors.YELLOW)
+                    typer.echo(
+                        f"Para buscar por significado {_sending(len(cases))} a {search.model}: "
+                        f"≈ {search.tokens:,} tokens, costo {_small_money(search.cost_usd)} (cota superior)."
+                    )
+                if info is not None:
+                    if info.data_notice and info.data_notice != (search and search.data_notice):
+                        typer.secho(f"Aviso: {info.data_notice}", fg=typer.colors.YELLOW)
+                    worst = info.worst_case_cost_usd
+                    cost = (
+                        "precio desconocido"
+                        if worst is None
+                        else f"hasta ≈ {worst * len(cases):.4f} USD"
+                    )
+                    typer.echo(
+                        f"Para reformular, {len(cases)} conversaciones de prueba (preguntas y conclusiones) "
+                        f"van a {info.provider}/{info.model}: costo máximo estimado {cost} (cota superior)."
+                    )
+                _confirm_sending(
+                    yes=yes, what="Los textos de las conversaciones de prueba salen del servidor."
+                )
+                return True
+
+            key = f"{analyzer}/{retrieval}"
+            label = f"{info.provider}/{info.model}" if info else analyzer
+            result = await module.follow_ups(analyzer, retrieval).execute(
+                ACTOR, label=label, retrieval=retrieval, limit=limit, confirm=confirm
+            )
+            m = result.metrics
+            typer.echo(
+                f"Seguimientos ({key}): acierto@10 {_pct(m['hit_at_10'])}, MRR {m['mrr']}, "
+                f"reformuladas {_pct(m['reformulated_rate'])}, combinadas {_pct(m['combined_rate'])}"
+            )
+            if m["causes"]:
+                typer.echo(f"  causas: {m['causes']}")
+            if analyzer == "real":
+                typer.echo(
+                    f"  demora p50 {m['latency_p50_ms']} ms, p95 {m['latency_p95_ms']} ms; "
+                    f"costo {_small_money(m['cost_usd'])}"
+                )
+            if result.stopped_because:
+                typer.secho(
+                    f"Se detuvo tras {_GIVE_UP_AFTER} rechazos seguidos ({result.stopped_because}): "
+                    f"quedaron {result.not_run} SIN enviar.",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
+            if report:
+                json_path, md_path = module.follow_up_store.write_report(result)
+                typer.echo(f"Informe: {json_path} y {md_path}")
+            if write_baseline:
+                module.follow_up_store.write_baseline(key, result, reason=reason or "")
+                typer.secho("Línea base de seguimientos escrita y registrada en CHANGELOG.md.")
+            if check_baseline:
+                baseline = module.follow_up_store.read_baseline(key)
+                worse = compare_follow_ups(result.metrics, baseline, tolerance=tolerance)
+                if worse:
+                    typer.secho("EMPEORÓ respecto de la línea base:", fg=typer.colors.RED, err=True)
+                    for r in worse:
+                        typer.echo(f"  - {r.metric}: {r.baseline} → {r.current}", err=True)
+                    return 1
+                typer.secho("Sin empeoramientos respecto de la línea base.", fg=typer.colors.GREEN)
+            return _STOPPED_EXIT_CODE if result.stopped_because else 0
+
+        code = run(action)
+        if code:
+            raise typer.Exit(code)
 
     return app

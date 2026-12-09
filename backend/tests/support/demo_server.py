@@ -8,14 +8,23 @@ Used by the "real backend" block of ``frontend/e2e/consultation.spec.ts`` (``E2E
 
 import argparse
 import asyncio
+import time
 
 import uvicorn
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from drtc_chatbot.bootstrap.container import ConsultationModule
 from drtc_chatbot.contexts.consultation.application.dto import Generation, GenerationRequest
+from drtc_chatbot.contexts.consultation.application.record_feedback import (
+    FeedbackRate,
+    FeedbackReport,
+    RecordFeedback,
+)
+from drtc_chatbot.contexts.consultation.infrastructure.fake_analyzers import ContextJoiningAnalyzer
 from drtc_chatbot.contexts.consultation.infrastructure.fake_generators import (
     ExtractiveAnswerGenerator,
 )
+from drtc_chatbot.contexts.consultation.infrastructure.sql_feedback import SqlFeedbackStore
 from drtc_chatbot.entrypoints.http.app import create_app
 from tests.support import consultation_stack as stack
 
@@ -34,8 +43,18 @@ async def serve(url: str, port: int, delay: float) -> None:
     app = create_app(stack.settings_for(url, embedding_provider="fake"))
     container = app.state.container
     await stack.index(container, vectors=True)
+    votes = SqlFeedbackStore(async_sessionmaker(container.engine, expire_on_commit=False))
     app.state.consultation = ConsultationModule(
-        ask_question=stack.consultation(stack.evidence(container), SlowDemo(delay))
+        ask_question=stack.consultation(
+            stack.evidence(container), SlowDemo(delay), ContextJoiningAnalyzer()
+        ),
+        record_feedback=RecordFeedback(
+            votes,
+            stack.DEMO_RECEIPTS,
+            FeedbackRate(100, monotonic=time.monotonic),
+            now=container.clock.now,
+        ),
+        feedback_report=FeedbackReport(votes),
     )
     print(f"Demo backend ready on http://127.0.0.1:{port} (answers take {delay:g} s)", flush=True)
     await uvicorn.Server(

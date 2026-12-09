@@ -23,6 +23,17 @@
               }
             ]
           },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackTicketOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Para votar este resultado (spec 006)."
+          },
           "generator": {
             "$ref": "#/components/schemas/GeneratorOut"
           },
@@ -33,6 +44,17 @@
             ],
             "title": "Outcome",
             "type": "string"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cómo se entendió la pregunta (ya ocultada)."
           },
           "redactions": {
             "items": {
@@ -138,6 +160,17 @@
               }
             ]
           },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackTicketOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Para votar este resultado (spec 006)."
+          },
           "generator": {
             "$ref": "#/components/schemas/GeneratorOut"
           },
@@ -148,6 +181,17 @@
             ],
             "title": "Outcome",
             "type": "string"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cómo se entendió la pregunta (ya ocultada)."
           },
           "redactions": {
             "items": {
@@ -355,11 +399,26 @@
       },
       "ConsultationIn": {
         "properties": {
+          "history": {
+            "description": "La conversación previa de la pestaña (spec 006): hasta 3 turnos, del más antiguo al más reciente. Solo orienta la reformulación de una pregunta de seguimiento: nunca es evidencia.",
+            "items": {
+              "$ref": "#/components/schemas/PriorTurnIn"
+            },
+            "maxItems": 20,
+            "title": "History",
+            "type": "array"
+          },
           "question": {
             "description": "La pregunta, de 1 a 600 caracteres. Viaja en el cuerpo, nunca en la dirección.",
             "maxLength": 20000,
             "title": "Question",
             "type": "string"
+          },
+          "standalone": {
+            "default": false,
+            "description": "Verdadero si la persona corrigió cómo se entendió su pregunta: se usa tal cual, sin reformular.",
+            "title": "Standalone",
+            "type": "boolean"
           }
         },
         "required": [
@@ -391,6 +450,17 @@
               }
             ]
           },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackTicketOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Para votar este resultado (spec 006)."
+          },
           "generator": {
             "$ref": "#/components/schemas/GeneratorOut"
           },
@@ -401,6 +471,17 @@
             ],
             "title": "Outcome",
             "type": "string"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cómo se entendió la pregunta (ya ocultada)."
           },
           "redactions": {
             "items": {
@@ -690,6 +771,108 @@
           "unverified"
         ],
         "title": "EvidenceStateOut",
+        "type": "object"
+      },
+      "FeedbackIn": {
+        "description": "A vote on one result (spec 006). Nothing of what was asked or answered travels or is kept.",
+        "properties": {
+          "rating": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "citation_wrong",
+                  "incomplete",
+                  "not_answered",
+                  "abstained_wrongly",
+                  "misunderstood",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Obligatorio con `down`, prohibido con `up`.",
+            "title": "Reason"
+          },
+          "receipt": {
+            "description": "El comprobante `feedback.receipt` del resultado.",
+            "maxLength": 2048,
+            "title": "Receipt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt",
+          "rating"
+        ],
+        "title": "FeedbackIn",
+        "type": "object"
+      },
+      "FeedbackOut": {
+        "properties": {
+          "changeable_until": {
+            "description": "Hasta cuándo se puede cambiar el voto.",
+            "format": "date-time",
+            "title": "Changeable Until",
+            "type": "string"
+          },
+          "rating": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "rating",
+          "reason",
+          "changeable_until"
+        ],
+        "title": "FeedbackOut",
+        "type": "object"
+      },
+      "FeedbackTicketOut": {
+        "properties": {
+          "expires_at": {
+            "description": "Hasta cuándo se puede votar (24 horas).",
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "receipt": {
+            "description": "Comprobante firmado para votar este resultado (opaco).",
+            "title": "Receipt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt",
+          "expires_at"
+        ],
+        "title": "FeedbackTicketOut",
         "type": "object"
       },
       "GeneratorOut": {
@@ -1231,6 +1414,34 @@
         "title": "OutlineOut",
         "type": "object"
       },
+      "PriorTurnIn": {
+        "properties": {
+          "conclusion": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "El texto de la Conclusión validada de ese turno (hasta 1.200 caracteres), o null si fue una abstención.",
+            "title": "Conclusion"
+          },
+          "question": {
+            "description": "La pregunta completa con la que se respondió ese turno (`question.used`), ya ocultada; 1-600 caracteres.",
+            "maxLength": 20000,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "PriorTurnIn",
+        "type": "object"
+      },
       "ProvisionDetailOut": {
         "properties": {
           "approval_mode": {
@@ -1469,6 +1680,61 @@
           "event"
         ],
         "title": "ProvisionOut",
+        "type": "object"
+      },
+      "QuestionOut": {
+        "description": "How the question was understood (spec 006). Both texts are ALREADY masked.",
+        "properties": {
+          "asked": {
+            "description": "Lo que escribió la persona, ya ocultado: lo único que el navegador guarda.",
+            "title": "Asked",
+            "type": "string"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rejected_reference",
+                  "rejected_number",
+                  "not_a_question",
+                  "empty",
+                  "too_long",
+                  "failed",
+                  "timeout",
+                  "not_configured"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Por qué no se pudo reformular (solo con `combined`).",
+            "title": "Cause"
+          },
+          "mode": {
+            "enum": [
+              "original",
+              "reformulated",
+              "corrected",
+              "combined"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "used": {
+            "description": "La pregunta completa con la que se buscó y se redactó.",
+            "title": "Used",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asked",
+          "used",
+          "mode",
+          "cause"
+        ],
+        "title": "QuestionOut",
         "type": "object"
       },
       "ReadinessOut": {
@@ -2216,6 +2482,7 @@
           "stage": {
             "enum": [
               "redacting",
+              "understanding",
               "searching",
               "reading",
               "drafting",
@@ -2235,6 +2502,59 @@
           "stage"
         ],
         "title": "StageEventOut",
+        "type": "object"
+      },
+      "UnderstandingEventOut": {
+        "description": "How a follow-up was understood, before searching with it (spec 006). Already masked.",
+        "properties": {
+          "cause": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rejected_reference",
+                  "rejected_number",
+                  "not_a_question",
+                  "empty",
+                  "too_long",
+                  "failed",
+                  "timeout",
+                  "not_configured"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "mode": {
+            "enum": [
+              "original",
+              "reformulated",
+              "corrected",
+              "combined"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "type": {
+            "const": "understanding",
+            "default": "understanding",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "mode",
+          "cause"
+        ],
+        "title": "UnderstandingEventOut",
         "type": "object"
       },
       "ValidationError": {
@@ -2325,7 +2645,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "description": "La pregunta está vacía o supera los 600 caracteres (`question_invalid`)."
+            "description": "La pregunta está vacía o supera los 600 caracteres (`question_invalid`), o la conversación previa no respeta sus límites (`history_invalid`). Nunca se repite el texto."
           },
           "429": {
             "description": "Demasiadas consultas: `consultation_busy`, `rate_limited` (con `Retry-After`) o `daily_cap_reached`."
@@ -2337,9 +2657,50 @@
         ]
       }
     },
+    "/api/v1/consultations/feedback": {
+      "post": {
+        "description": "Registra un voto sobre una respuesta o una abstención, con el comprobante `feedback.receipt` que trajo ese resultado. Se guardan el voto, el motivo y los datos técnicos del comprobante (resultado, proveedor, modelo); **nunca** la pregunta ni la respuesta. Votar otra vez reemplaza el voto. El comprobante vence a las 24 horas.",
+        "operationId": "vote_api_v1_consultations_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "`receipt_invalid` (comprobante alterado o ajeno), `receipt_expired` o `feedback_invalid` (👎 sin motivo, 👍 con motivo, o un motivo que no corresponde al resultado)."
+          },
+          "429": {
+            "description": "`feedback_rate_limited` (con `Retry-After`)."
+          },
+          "503": {
+            "description": "Los votos no están disponibles en este servidor."
+          }
+        },
+        "summary": "Votar un resultado (👍 / 👎 con motivo)",
+        "tags": [
+          "Consultas con respuesta"
+        ]
+      }
+    },
     "/api/v1/consultations/stream": {
       "post": {
-        "description": "Mismo resultado que `POST /consultations`, pero con avance: cada evento es una línea `data:` con un JSON que lleva `type` (`stage`, `sources`, `answer`, `abstention` o `error`). Orden: etapas y `sources` (solo citas, antes de redactar) y **exactamente un** evento final. La respuesta no se transmite por palabras: se revela completa y ya validada. Cerrar la conexión cancela el trabajo y la llamada al proveedor. Una pregunta inválida o un límite excedido se responden como error HTTP normal (422, 429), antes de abrir el flujo.",
+        "description": "Mismo resultado que `POST /consultations`, pero con avance: cada evento es una línea `data:` con un JSON que lleva `type` (`stage`, `understanding`, `sources`, `answer`, `abstention` o `error`). En una pregunta de seguimiento, `understanding` dice con qué pregunta completa se buscará. Orden: etapas y `sources` (solo citas, antes de redactar) y **exactamente un** evento final. La respuesta no se transmite por palabras: se revela completa y ya validada. Cerrar la conexión cancela el trabajo y la llamada al proveedor. Una pregunta inválida o un límite excedido se responden como error HTTP normal (422, 429), antes de abrir el flujo.",
         "operationId": "consult_stream_api_v1_consultations_stream_post",
         "requestBody": {
           "content": {
@@ -2366,13 +2727,17 @@
                             "answer": "#/components/schemas/AnswerEventOut",
                             "error": "#/components/schemas/ErrorEventOut",
                             "sources": "#/components/schemas/SourcesEventOut",
-                            "stage": "#/components/schemas/StageEventOut"
+                            "stage": "#/components/schemas/StageEventOut",
+                            "understanding": "#/components/schemas/UnderstandingEventOut"
                           },
                           "propertyName": "type"
                         },
                         "oneOf": [
                           {
                             "$ref": "#/components/schemas/StageEventOut"
+                          },
+                          {
+                            "$ref": "#/components/schemas/UnderstandingEventOut"
                           },
                           {
                             "$ref": "#/components/schemas/SourcesEventOut"
@@ -2412,7 +2777,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "description": "La pregunta está vacía o supera los 600 caracteres (`question_invalid`)."
+            "description": "La pregunta está vacía o supera los 600 caracteres (`question_invalid`), o la conversación previa no respeta sus límites (`history_invalid`). Nunca se repite el texto."
           },
           "429": {
             "description": "Demasiadas consultas: `consultation_busy`, `rate_limited` (con `Retry-After`) o `daily_cap_reached`."

@@ -1,6 +1,8 @@
 """Use case: one question, one answer written from the norms with every claim validated, or an abstention.
 
-Transitions (data-model.md): redact -> retrieve -> read (pack) -> gate 1 -> spending caps -> draft -> validate.
+Transitions (data-model.md): redact -> [understand, follow-ups only: spec 006] -> retrieve -> read (pack) -> gate 1 ->
+spending caps -> draft -> validate. A follow-up is rewritten to stand on its own BEFORE searching; from there on the
+flow is that of spec 005: the writer receives the complete question and the new evidence, never the conversation.
 The use case is an async generator of typed events so that the JSON route can take the last one and the SSE route
 can forward all of them; there is EXACTLY ONE terminal event (answer, abstention or error). Closing the generator
 (a client that disconnects) cancels the call to the provider: callers must hold it with ``aclosing``.
@@ -8,9 +10,11 @@ can forward all of them; there is EXACTLY ONE terminal event (answer, abstention
 
 import asyncio
 import time
+import uuid
 from collections import Counter
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 import structlog
 
@@ -20,6 +24,7 @@ from drtc_chatbot.contexts.consultation.application.dto import (
     ConsultationEvent,
     ConsultationResult,
     ErrorEvent,
+    FeedbackTicket,
     GenerationRequest,
     GeneratorInfo,
     SourceRole,
@@ -27,6 +32,7 @@ from drtc_chatbot.contexts.consultation.application.dto import (
     SourceView,
     Stage,
     StageEvent,
+    UnderstandingEvent,
 )
 from drtc_chatbot.contexts.consultation.application.evidence_pack import EvidencePackBuilder
 from drtc_chatbot.contexts.consultation.application.limits import ConsultationLimits
@@ -35,15 +41,32 @@ from drtc_chatbot.contexts.consultation.application.ports import (
     AnswerGenerator,
     EvidenceRetriever,
     MetricsSink,
+    QueryAnalyzer,
 )
+from drtc_chatbot.contexts.consultation.application.understanding import understand_follow_up
 from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy, abstain
-from drtc_chatbot.contexts.consultation.domain.answer import Abstention, AbstentionReason
+from drtc_chatbot.contexts.consultation.domain.answer import (
+    Abstention,
+    AbstentionReason,
+    ValidatedAnswer,
+)
+from drtc_chatbot.contexts.consultation.domain.conversation import (
+    History,
+    Understanding,
+    UnderstandingMode,
+)
 from drtc_chatbot.contexts.consultation.domain.errors import (
     ConsultationBusyError,
     GenerationFailure,
     GenerationUnavailableError,
 )
 from drtc_chatbot.contexts.consultation.domain.evidence import EvidencePack
+from drtc_chatbot.contexts.consultation.domain.feedback import (
+    RECEIPT_LIFETIME,
+    FeedbackReceipts,
+    ReceiptData,
+    ResultKind,
+)
 from drtc_chatbot.contexts.consultation.domain.pricing import (
     estimate_cost,
     estimate_tokens,
@@ -70,6 +93,22 @@ class AskSettings:
     max_output_tokens: int = 16_000
     answer_timeout_seconds: float = 40.0
     total_timeout_seconds: float = 60.0
+    reformulation_timeout_seconds: float = 6.0
+    reformulation_max_output_tokens: int = 1_000
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class PreparedConsultation:
+    """A question and its conversation that passed every check made BEFORE a response starts."""
+
+    question: Question
+    history: History = field(default_factory=History)
+    standalone: bool = (
+        False  # the person corrected how the follow-up was understood: use it as written
+    )
+
+    def __repr__(self) -> str:
+        return f"PreparedConsultation({self.question!r}, {self.history!r}, standalone={self.standalone})"
 
 
 @dataclass(slots=True)
@@ -90,6 +129,11 @@ class _Run:
     claims_validated: int = 0
     claims_dropped: Counter[str] = field(default_factory=Counter)
     omitted_claims: int = 0
+    understanding: Understanding | None = None
+    history_turns: int = 0
+    reformulation_failure: GenerationFailure | None = None
+    reformulation_tokens: tuple[int, int] | None = None
+    reformulation_cost_usd: float | None = None
 
 
 class AskQuestion:
@@ -105,6 +149,9 @@ class AskQuestion:
         metrics: MetricsSink | None = None,
         settings: AskSettings = AskSettings(),
         timer: Callable[[], float] = time.perf_counter,
+        analyzer: QueryAnalyzer | None = None,
+        receipts: FeedbackReceipts | None = None,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._retriever = retriever
         self._generator = generator
@@ -115,40 +162,66 @@ class AskQuestion:
         self._metrics = metrics
         self._settings = settings
         self._timer = timer
+        self._analyzer = analyzer
+        self._receipts = receipts
+        self._now = now
 
     @property
     def generator_info(self) -> GeneratorInfo:
         g = self._generator
         return _NONE if g is None else GeneratorInfo(g.provider, g.model, g.demo)
 
-    def prepare(self, actor: Actor, raw_question: str) -> Question:
-        """Everything that must be refused BEFORE a response starts: an invalid question and the limits.
+    def prepare(
+        self,
+        actor: Actor,
+        raw_question: str,
+        *,
+        history: Sequence[tuple[str, str | None]] = (),
+        standalone: bool = False,
+    ) -> PreparedConsultation:
+        """Everything that must be refused BEFORE a response starts: an invalid question or conversation, and
+        the limits.
 
         A stream cannot turn an error into an HTTP status once it is open, so the routes call this first and let
-        the usual handlers answer 422 or 429.
+        the usual handlers answer 422 or 429. What is invalid is refused before counting against the rate.
         """
         question = Question.create(raw_question)
+        conversation = History.create(history)
         # Capacity first: a refusal because the service is busy must not use up the person's rate.
         self._limits.ensure_capacity()
         self._limits.admit(actor.actor_id)
-        return question
+        return PreparedConsultation(question, conversation, standalone)
 
-    async def execute(self, actor: Actor, raw_question: str) -> AsyncGenerator[ConsultationEvent]:
+    async def execute(
+        self,
+        actor: Actor,
+        raw_question: str,
+        *,
+        history: Sequence[tuple[str, str | None]] = (),
+        standalone: bool = False,
+    ) -> AsyncGenerator[ConsultationEvent]:
         """``prepare`` and ``run`` in one: the question and the limits raise on the first iteration."""
-        question = self.prepare(actor, raw_question)
-        async for event in self.run(actor, question):
+        prepared = self.prepare(actor, raw_question, history=history, standalone=standalone)
+        async for event in self.run(actor, prepared):
             yield event
 
-    async def run(self, actor: Actor, question: Question) -> AsyncGenerator[ConsultationEvent]:
+    async def run(
+        self, actor: Actor, prepared: PreparedConsultation
+    ) -> AsyncGenerator[ConsultationEvent]:
+        question = prepared.question
+        redactions: Counter[str] = Counter({r.kind.value: r.count for r in question.redactions})
+        for again in prepared.history.redactions:
+            redactions[again.kind.value] += again.count
         run = _Run(
             question_chars=len(question.text),
-            redactions={r.kind.value: r.count for r in question.redactions},
+            redactions=dict(redactions),
+            history_turns=len(prepared.history.turns),
         )
         started = self._timer()
         try:
             with self._limits.slot():
                 try:
-                    async for event in self._run(actor, question, run, started):
+                    async for event in self._run(actor, prepared, run, started):
                         yield event
                 except Exception as error:
                     # Only the TYPE is logged: an SDK or validation error may repeat the question.
@@ -161,14 +234,29 @@ class AskQuestion:
 
     # ----------------------------------------------------------------------------------------- the flow
     async def _run(
-        self, actor: Actor, question: Question, run: _Run, started: float
+        self, actor: Actor, prepared: PreparedConsultation, run: _Run, started: float
     ) -> AsyncIterator[ConsultationEvent]:
+        question, history = prepared.question, prepared.history
         yield StageEvent(Stage.REDACTING)
+        if history.empty:
+            understanding = Understanding(
+                question.redacted, question.redacted, UnderstandingMode.ORIGINAL, follow_up=False
+            )
+        elif prepared.standalone:
+            understanding = Understanding(
+                question.redacted, question.redacted, UnderstandingMode.CORRECTED, follow_up=True
+            )
+        else:
+            yield StageEvent(Stage.UNDERSTANDING)
+            understanding = await self._understand(question, history, run)
+        run.understanding = understanding
+        if understanding.follow_up:
+            yield UnderstandingEvent(understanding)
+        asked = understanding.used  # what is searched and written from, from here on
+
         yield StageEvent(Stage.SEARCHING)
         mark = self._timer()
-        retrieved = await self._retriever.retrieve(
-            actor, question.redacted, max_units=self._settings.max_units
-        )
+        retrieved = await self._retriever.retrieve(actor, asked, max_units=self._settings.max_units)
         run.stage_ms["retrieve"] = self._since(mark)
 
         yield StageEvent(Stage.READING)
@@ -198,8 +286,8 @@ class AskQuestion:
             run.failure = GenerationFailure.NOT_CONFIGURED
             yield self._provider_failed(question, run, started, pack)
             return
-        request = GenerationRequest(question.redacted, pack, PROMPT_VERSION)
-        if generator.external and not self._within_cost_cap(question, pack, generator):
+        request = GenerationRequest(asked, pack, PROMPT_VERSION)
+        if generator.external and not self._within_cost_cap(asked, pack, generator, run):
             run.failure = GenerationFailure.COST_CAP
             yield self._provider_failed(question, run, started, pack)
             return
@@ -262,9 +350,39 @@ class AskQuestion:
         self._record(run, started, outcome="answer")
         yield AnswerEvent(
             ConsultationResult(
-                question.redactions, sources, self.generator_info, answer=validation.answer
+                question.redactions,
+                sources,
+                self.generator_info,
+                answer=validation.answer,
+                understanding=understanding,
+                feedback=self._ticket(run, answer=validation.answer),
             )
         )
+
+    # ------------------------------------------------------------------------------ understanding
+    async def _understand(self, question: Question, history: History, run: _Run) -> Understanding:
+        """Rewrites the follow-up to stand on its own; when that cannot be used, the two questions together."""
+        analyzer = self._analyzer
+        done = await understand_follow_up(
+            question.redacted,
+            history,
+            analyzer,
+            timeout_seconds=self._settings.reformulation_timeout_seconds,
+            timer=self._timer,
+        )
+        if analyzer is not None:
+            run.stage_ms["understand"] = done.latency_ms
+        run.reformulation_failure = done.failure
+        proposal = done.proposal
+        if analyzer is not None and proposal is not None:
+            run.reformulation_tokens = (proposal.tokens_in, proposal.tokens_out)
+            run.reformulation_cost_usd = (
+                estimate_cost(proposal.tokens_in, proposal.tokens_out, analyzer.model)
+                if analyzer.external
+                else 0.0
+            )
+            self._limits.record_spend(run.reformulation_cost_usd)
+        return done.understanding
 
     # --------------------------------------------------------------------------------------- terminal
     def _abstention(
@@ -281,7 +399,12 @@ class AskQuestion:
         self._record(run, started, outcome="abstention", reason=abstention.reason)
         return AbstentionEvent(
             ConsultationResult(
-                question.redactions, sources, self.generator_info, abstention=abstention
+                question.redactions,
+                sources,
+                self.generator_info,
+                abstention=abstention,
+                understanding=run.understanding,
+                feedback=self._ticket(run, abstention=abstention),
             )
         )
 
@@ -294,15 +417,51 @@ class AskQuestion:
 
     # ------------------------------------------------------------------------------------------ helpers
     def _within_cost_cap(
-        self, question: Question, pack: EvidencePack, generator: AnswerGenerator
+        self, asked: str, pack: EvidencePack, generator: AnswerGenerator, run: _Run
     ) -> bool:
-        characters = (
-            len(question.redacted) + sum(len(i.text) for i in pack.items) + _PROMPT_OVERHEAD_CHARS
-        )
+        """The answer's worst case plus what the rewrite already cost must fit in the per-question cap."""
+        characters = len(asked) + sum(len(i.text) for i in pack.items) + _PROMPT_OVERHEAD_CHARS
         worst = worst_case_cost(
             estimate_tokens(characters), self._settings.max_output_tokens, generator.model
         )
+        if worst is not None and run.reformulation_cost_usd is not None:
+            worst += run.reformulation_cost_usd
         return self._limits.cost_allowed(worst)
+
+    def _ticket(
+        self,
+        run: _Run,
+        *,
+        answer: ValidatedAnswer | None = None,
+        abstention: Abstention | None = None,
+    ) -> FeedbackTicket | None:
+        """The signed receipt a vote comes back with (spec 006): codes and numbers only."""
+        if self._receipts is None:
+            return None
+        issued = self._now()
+        info = self.generator_info
+        understanding = run.understanding
+        shown = sum(len(claims) for claims in answer.sections.values()) if answer else 0
+        dropped = answer.omitted_claims if answer else 0
+        if answer is None:
+            kind = ResultKind.ABSTENTION
+        else:
+            kind = ResultKind.PARTIAL if dropped else ResultKind.ANSWER
+        data = ReceiptData(
+            id=uuid.uuid4().hex,
+            issued_at=issued,
+            expires_at=issued + RECEIPT_LIFETIME,
+            outcome=kind,
+            abstention_reason=abstention.reason.value if abstention else None,
+            provider=info.provider,
+            model=info.model,
+            prompt_version=PROMPT_VERSION,
+            claims_shown=shown,
+            claims_dropped=dropped,
+            follow_up=understanding.follow_up if understanding else False,
+            understanding=understanding.mode if understanding else UnderstandingMode.ORIGINAL,
+        )
+        return FeedbackTicket(self._receipts.issue(data), data.expires_at)
 
     @staticmethod
     def _sources(pack: EvidencePack, role: SourceRole) -> tuple[SourceView, ...]:
@@ -345,5 +504,23 @@ class AskQuestion:
                 question_chars=run.question_chars,
                 degraded=pack.retrieval_degraded if pack else (),
                 gate1_observed=run.gate1_observed,
+                follow_up=run.understanding.follow_up if run.understanding else False,
+                history_turns=run.history_turns,
+                understanding=run.understanding.mode.value if run.understanding else None,
+                understanding_cause=(
+                    run.understanding.cause.value
+                    if run.understanding and run.understanding.cause
+                    else None
+                ),
+                reformulation_failure=(
+                    run.reformulation_failure.value if run.reformulation_failure else None
+                ),
+                reformulation_tokens_in=(
+                    run.reformulation_tokens[0] if run.reformulation_tokens else None
+                ),
+                reformulation_tokens_out=(
+                    run.reformulation_tokens[1] if run.reformulation_tokens else None
+                ),
+                reformulation_cost_usd=run.reformulation_cost_usd,
             )
         )

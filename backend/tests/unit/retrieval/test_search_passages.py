@@ -608,7 +608,7 @@ async def test_a_reference_result_shows_its_position_in_the_debug_view() -> None
 
 # ------------------------------------------------------------------------------- input and timing
 @pytest.mark.spec("004-FR-014")
-@pytest.mark.parametrize("text", ["", "   ", "x" * 301])
+@pytest.mark.parametrize("text", ["", "   ", "x" * 601])
 async def test_an_empty_or_too_long_text_is_refused_before_anything_is_searched(text: str) -> None:
     index = ScriptedIndex()
     provider = FakeEmbeddingProvider()
@@ -618,6 +618,24 @@ async def test_an_empty_or_too_long_text_is_refused_before_anything_is_searched(
 
     assert index.lexical_calls == []
     assert provider.calls == []  # nothing left the server
+
+
+@pytest.mark.spec("005-FR-001")
+async def test_a_consultation_question_of_up_to_600_characters_is_searched_with_its_reference() -> (
+    None
+):
+    # Spec 006, R4: with a 300-character limit a longer consultation question ended in an unexpected error,
+    # and the reference it named was dropped before that.
+    padding = " considerando además que el transportista fue notificado por correo y que" * 6
+    text = ("art. 5 Ley 27181 plazo para apelar" + padding)[:450]
+    index = ScriptedIndex(lexical=[hit(TUO, "articulo:218/numeral:218.2", unit="articulo:218")])
+
+    response = await run(search_with(index), text, mode=SearchMode.LEXICAL)
+
+    assert len(text) == 450
+    assert response.reference == "art. 5"
+    assert response.results[0].unit_path == "articulo:5"
+    assert index.lexical_calls  # the rest of the question was searched by content
 
 
 async def test_the_text_is_normalised_and_the_latency_is_measured() -> None:

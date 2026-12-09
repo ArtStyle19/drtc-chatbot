@@ -30,3 +30,28 @@ Medición del brazo de significado y de la combinada con `gemini-embedding-2` (c
 Línea base inicial de respuestas (oráculo con rutas esperadas inyectadas, recuperación léxica). 50 de 52 preguntas con respuesta se responden: q-026 (párrafo sustituido sin aplicar, se excluye a propósito) y q-036 (anexo de 35.000 caracteres que no cabe en el presupuesto de evidencia) no pueden leerse hoy.
 
 - **respuestas** (oracle, lexical): validadas 96 %, falsa abstención 4 %, abstención correcta 100 %, afirmaciones descartadas 0 %, precisión de citas 97 %, cobertura de citas 100 %, soporte en contexto 95 %
+
+## 2026-12-04
+
+Línea base inicial de las preguntas de seguimiento (spec 006, 16 conversaciones borrador sobre pares del golden set, búsqueda por palabras, sin red). Con palabras, juntar las dos preguntas (combined) acierta más que la reformulación ideal (oracle) aunque esta ordena mejor (MRR); la pregunta sola (none) es la cota inferior. El significado se mide en la corrida real.
+
+- **seguimientos** (none/lexical): acierto@10 56 %, MRR 0.358, conversaciones 16
+
+## 2026-12-04
+
+Línea base inicial de las preguntas de seguimiento (spec 006, 16 conversaciones borrador sobre pares del golden set, búsqueda por palabras, sin red). Con palabras, juntar las dos preguntas (combined) acierta más que la reformulación ideal (oracle) aunque esta ordena mejor (MRR); la pregunta sola (none) es la cota inferior. El significado se mide en la corrida real.
+
+- **seguimientos** (combined/lexical): acierto@10 69 %, MRR 0.4271, conversaciones 16
+
+## 2026-12-04
+
+Línea base inicial de las preguntas de seguimiento (spec 006, 16 conversaciones borrador sobre pares del golden set, búsqueda por palabras, sin red). Con palabras, juntar las dos preguntas (combined) acierta más que la reformulación ideal (oracle) aunque esta ordena mejor (MRR); la pregunta sola (none) es la cota inferior. El significado se mide en la corrida real.
+
+- **seguimientos** (oracle/lexical): acierto@10 62 %, MRR 0.45, conversaciones 16
+
+## 2026-12-04
+
+Primera medición de los seguimientos con significado (`gemini-embedding-2`) y la reformulación real
+(`gemini-3.5-flash-lite`, plan gratuito). **`follow-ups-baseline.json` no cambia**: la compuerta sigue siendo sin red
+(búsqueda por palabras). Acierto@10 por unidad: pregunta sola 88 % (MRR 0,603), juntas 100 % (0,719), reformulación real
+100 % (0,849; 3 de 16 degradaron por tiempo), ideal 100 % (0,927). Informes en `reports/2026-12-04-followups-*-hybrid.md`.

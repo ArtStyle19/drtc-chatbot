@@ -16,8 +16,13 @@ from drtc_chatbot.bootstrap.settings import Settings
 from drtc_chatbot.contexts.consultation.application.ask_question import AskQuestion
 from drtc_chatbot.contexts.consultation.application.evidence_pack import EvidencePackBuilder
 from drtc_chatbot.contexts.consultation.application.limits import ConsultationLimits, LimitSettings
-from drtc_chatbot.contexts.consultation.application.ports import AnswerGenerator, EvidenceRetriever
+from drtc_chatbot.contexts.consultation.application.ports import (
+    AnswerGenerator,
+    EvidenceRetriever,
+    QueryAnalyzer,
+)
 from drtc_chatbot.contexts.consultation.domain.abstention import AbstentionPolicy
+from drtc_chatbot.contexts.consultation.domain.feedback import FeedbackReceipts
 from drtc_chatbot.contexts.consultation.infrastructure.retrieval_evidence import RetrievalEvidence
 from drtc_chatbot.contexts.retrieval.api import SearchMode
 from drtc_chatbot.shared_kernel.application import Actor, ActorKind
@@ -25,6 +30,8 @@ from tests.conftest import BACKEND_ROOT, assert_disposable_database, make_settin
 from tests.e2e.conftest import ingest_everything
 
 ACTOR = Actor("demo", ActorKind.SERVICE)
+# The receipts of the votes in the demo and the captures: a fixed made-up secret, never a real one.
+DEMO_RECEIPTS = FeedbackReceipts(b"demo-secret-for-tests-only-0123456789")
 
 
 def test_database_url() -> str:
@@ -85,7 +92,11 @@ def evidence(container: Container, mode: SearchMode = SearchMode.HYBRID) -> Retr
     )
 
 
-def consultation(retriever: EvidenceRetriever, generator: AnswerGenerator | None) -> AskQuestion:
+def consultation(
+    retriever: EvidenceRetriever,
+    generator: AnswerGenerator | None,
+    analyzer: QueryAnalyzer | None = None,
+) -> AskQuestion:
     import time  # noqa: PLC0415 - only needed here
 
     return AskQuestion(
@@ -96,4 +107,6 @@ def consultation(retriever: EvidenceRetriever, generator: AnswerGenerator | None
         limits=ConsultationLimits(
             LimitSettings(4, 1000, 1000, 0.10, 5.0), monotonic=time.monotonic
         ),
+        analyzer=analyzer,
+        receipts=DEMO_RECEIPTS,
     )

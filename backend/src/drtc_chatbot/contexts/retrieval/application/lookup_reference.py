@@ -9,12 +9,13 @@ from drtc_chatbot.contexts.retrieval.application.dto import LookupHit, LookupRes
 from drtc_chatbot.contexts.retrieval.application.ports import IndexedEdition, ProvisionDirectory
 from drtc_chatbot.contexts.retrieval.domain.matching import matches
 from drtc_chatbot.contexts.retrieval.domain.norms import NormIndex, NormInfo
+from drtc_chatbot.contexts.retrieval.domain.query import MAX_QUERY_CHARS
 from drtc_chatbot.contexts.retrieval.domain.reference import Step, parse_steps
 from drtc_chatbot.contexts.retrieval.domain.text import normalize
 from drtc_chatbot.shared_kernel.application import Actor
 from drtc_chatbot.shared_kernel.domain import InvariantViolationError
 
-MAX_QUERY_LENGTH = 300  # same limit as the content search (spec 004): one box, one rule
+MAX_QUERY_LENGTH = MAX_QUERY_CHARS  # the reference inside a consultation question is looked up too
 MAX_HITS = 20
 EXAMPLES = "«art. 5 Ley 27181», «218.2 TUO», «anexo 2 RENAT» o «primera disposición final LGTTT»"
 # Words that may surround a reference without being part of it ("el art. 5 de la ley ...").
