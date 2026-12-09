@@ -43,7 +43,18 @@ def problem_response(
     return JSONResponse(status_code=status, content=jsonable_encoder(body), media_type=PROBLEM_JSON)
 
 
+# Errors of the consultation: the domain gives them a stable code, the HTTP status is decided here.
+_STATUS_BY_CODE = {
+    "question_invalid": HTTPStatus.UNPROCESSABLE_CONTENT,
+    "consultation_busy": HTTPStatus.TOO_MANY_REQUESTS,
+    "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
+    "daily_cap_reached": HTTPStatus.TOO_MANY_REQUESTS,
+}
+
+
 def _status_for(error: DomainError) -> int:
+    if error.code in _STATUS_BY_CODE:
+        return _STATUS_BY_CODE[error.code]
     if isinstance(error, NotFoundError):
         return HTTPStatus.NOT_FOUND
     if isinstance(error, InvariantViolationError):
@@ -61,9 +72,13 @@ async def _on_domain_error(request: Request, error: Exception) -> JSONResponse:
             code=error.code,
             detail="El documento no pasó la verificación de integridad. Avise al equipo técnico.",
         )
-    return problem_response(
+    response = problem_response(
         request, status=_status_for(error), code=error.code, detail=error.message
     )
+    retry_after = getattr(error, "retry_after_seconds", None)
+    if isinstance(retry_after, int):
+        response.headers["Retry-After"] = str(retry_after)
+    return response
 
 
 async def _on_http_error(request: Request, error: Exception) -> JSONResponse:

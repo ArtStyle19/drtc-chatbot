@@ -218,7 +218,9 @@ def test_the_loader_reads_questions_with_their_tags_and_citations(tmp_path: Path
         "¿Cuál es el plazo?",
         ("explicit_reference",),
     )
-    assert loaded.citations == (GoldenCitation("v1", "articulo:2", "Ley 1, art. 2"),)
+    assert loaded.citations == (
+        GoldenCitation("v1", "articulo:2", "Ley 1, art. 2", "texto de respaldo"),
+    )  # incl. the supporting text
 
 
 def test_the_loader_rejects_duplicated_ids_missing_fields_and_missing_files(tmp_path: Path) -> None:

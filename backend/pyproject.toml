@@ -23,6 +23,7 @@ dependencies = [
 [project.scripts]
 drtc-ingest = "drtc_chatbot.entrypoints.cli.ingest:main"
 drtc-retrieval = "drtc_chatbot.entrypoints.cli.retrieval:main"
+drtc-consult = "drtc_chatbot.entrypoints.cli.consult:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
@@ -73,14 +74,31 @@ ignore = [
 # Citations and review-flag messages are user-facing Spanish sentences; the location formatter is a flat dispatch on the path key.
 "src/drtc_chatbot/contexts/legal_corpus/domain/*.py" = ["E501", "PLR0911", "PLR0912", "RUF001", "RUF002"]
 # The reference parser holds user-facing Spanish text, regexes and a flat dispatch on step kinds.
+"src/drtc_chatbot/contexts/consultation/**/*.py" = ["E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "RUF001", "RUF002"]
+# The use case is one linear flow with a terminal branch per abstention cause: splitting it would hide the order.
+# It catches Exception on purpose (one generic error event; only the exception TYPE is logged).
+"src/drtc_chatbot/contexts/consultation/application/ask_question.py" = ["BLE001", "PLR0915"]
+# Every failure of the SDK becomes a fixed-message error (the original may repeat the request or the key).
+"src/drtc_chatbot/contexts/consultation/infrastructure/chat_completions_generator.py" = ["BLE001"]
+# Tests of the consultation: compound asserts read better as one fact, and some import inside a test on purpose.
+"tests/e2e/test_consultation*.py" = ["PT018"]
+"tests/e2e/test_answers_gate.py" = ["PT018"]
+"tests/unit/test_answer_generators.py" = ["PT018", "E501"]
+# The wiring test looks inside the objects the composition root built: that is its point.
+"tests/unit/test_container_wiring.py" = ["SLF001"]
+"tests/integration/consultation/**/*.py" = ["PT018"]
+"tests/unit/consultation/**/*.py" = ["PT018", "PLC0415", "E501", "RUF001", "RUF002", "B008", "PLR0913", "PLR0917", "PLC0207", "SLF001", "FBT003"]
 "src/drtc_chatbot/contexts/retrieval/**/*.py" = ["E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "RUF001", "RUF002"]
 # FastAPI routers declare each query parameter as an argument; the CLI/ingestion samples use random sampling.
 "src/drtc_chatbot/contexts/*/presentation/http/router.py" = ["PLR0917", "E501"]
 "src/drtc_chatbot/contexts/*/presentation/http/schemas.py" = ["E501"]
 "src/drtc_chatbot/contexts/ingestion/application/commands/preview_ingestion.py" = ["S311"]
 # Typer builds the CLI from nested command functions and boolean flag options.
+# The composition root is one long wiring function by design (ADR-0002).
+"src/drtc_chatbot/bootstrap/container.py" = ["PLR0915", "FBT001"]
 "src/drtc_chatbot/contexts/ingestion/presentation/cli/app.py" = ["PLR0915", "FBT002"]
 "src/drtc_chatbot/contexts/retrieval/presentation/cli/app.py" = ["PLR0915", "PLR0913", "PLR0917", "FBT002", "E501"]
+"src/drtc_chatbot/contexts/consultation/presentation/cli/app.py" = ["PLR0915", "FBT002", "FBT001", "B019"]
 "src/drtc_chatbot/contexts/retrieval/presentation/cli/render.py" = ["E501"]
 "src/drtc_chatbot/contexts/retrieval/presentation/http/search_router.py" = ["FBT002", "E501"]
 "src/drtc_chatbot/contexts/retrieval/presentation/http/search_schemas.py" = ["E501"]
@@ -148,13 +166,13 @@ layers = [
 name = "Domain layers are pure Python (no frameworks, ORM, HTTP or SDKs)"
 type = "forbidden"
 source_modules = ["drtc_chatbot.contexts.*.domain", "drtc_chatbot.shared_kernel.domain"]
-forbidden_modules = ["fastapi", "starlette", "pydantic", "pydantic_settings", "sqlalchemy", "psycopg", "httpx", "yaml", "structlog"]
+forbidden_modules = ["fastapi", "starlette", "pydantic", "pydantic_settings", "sqlalchemy", "psycopg", "httpx", "yaml", "structlog", "openai"]
 
 [[tool.importlinter.contracts]]
 name = "Application layers do not depend on delivery or persistence frameworks"
 type = "forbidden"
 source_modules = ["drtc_chatbot.contexts.*.application", "drtc_chatbot.shared_kernel.application"]
-forbidden_modules = ["fastapi", "starlette", "sqlalchemy", "psycopg", "httpx", "yaml"]
+forbidden_modules = ["fastapi", "starlette", "sqlalchemy", "psycopg", "httpx", "yaml", "openai"]
 
 [[tool.importlinter.contracts]]
 name = "Bounded contexts talk to each other only through their public api module"
@@ -174,3 +192,18 @@ name = "The shared kernel does not depend on any bounded context"
 type = "forbidden"
 source_modules = ["drtc_chatbot.shared_kernel"]
 forbidden_modules = ["drtc_chatbot.contexts"]
+
+[[tool.importlinter.contracts]]
+name = "Consultation reaches other contexts only from its infrastructure (anticorruption layer)"
+type = "forbidden"
+source_modules = [
+    "drtc_chatbot.contexts.consultation.domain",
+    "drtc_chatbot.contexts.consultation.application",
+    "drtc_chatbot.contexts.consultation.presentation",
+]
+forbidden_modules = [
+    "drtc_chatbot.contexts.retrieval",
+    "drtc_chatbot.contexts.legal_corpus",
+    "drtc_chatbot.contexts.ingestion",
+    "drtc_chatbot.contexts.identity",
+]

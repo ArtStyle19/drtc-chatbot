@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnswerDraft",
+  "description": "What the AI model must return (strict mode: every field required, no extra properties, at most 10 levels of nesting, no minLength/maxLength). The semantics (word counts, ids, numbers, quotes) are validated by the domain, never by this schema. Spec 005, research R2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outcome",
+    "conclusion",
+    "legal_basis",
+    "analysis",
+    "exceptions_and_limits",
+    "missing_information"
+  ],
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": ["answer", "insufficient_evidence", "out_of_scope"],
+      "description": "answer: it can be answered with the evidence given; insufficient_evidence: the evidence given does not support an answer; out_of_scope: the topic is not treated by the three norms (tax, criminal, labour...)."
+    },
+    "conclusion": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/claim" },
+      "description": "One to three short claims that answer the question. Empty when outcome is not answer."
+    },
+    "legal_basis": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/claim" },
+      "description": "The rules (kind=rule) that support the conclusion, each with a verbatim quote."
+    },
+    "analysis": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/claim" },
+      "description": "How the rules apply to the case (kind=interpretation or recommendation)."
+    },
+    "exceptions_and_limits": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/claim" },
+      "description": "Exceptions, conditions and limits that the evidence states."
+    },
+    "missing_information": {
+      "type": ["string", "null"],
+      "description": "What information would be needed to answer, when the outcome is insufficient_evidence; otherwise null."
+    }
+  },
+  "$defs": {
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "kind", "citations"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "One sentence in Spanish. It must not state that any norm is in force or repealed, and must not contain article numbers, pages or links of its own: it cites through evidence ids."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["rule", "interpretation", "recommendation"]
+        },
+        "citations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/citation" }
+        }
+      }
+    },
+    "citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidence_id", "quote"],
+      "properties": {
+        "evidence_id": {
+          "type": "string",
+          "description": "An id given in the evidence (E1, E2...). Anything else is discarded by the server."
+        },
+        "quote": {
+          "type": ["string", "null"],
+          "description": "The words copied VERBATIM from that evidence item (at least six words; [...] may join fragments in order). Required for kind=rule."
+        }
+      }
+    }
+  }
+}

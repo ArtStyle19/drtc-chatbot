@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drtc-puno.local/evaluation/answers-behaviour.schema.json",
+  "title": "Casos de comportamiento de las respuestas (spec 005)",
+  "description": "Una línea del .jsonl por caso. Se evalúan aparte de golden-v1 y no tocan su línea base (FR-044).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "question",
+    "kind",
+    "expect",
+    "needs_real_model",
+    "review_status",
+    "notes"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^b-[a-z0-9-]+$"
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "pii",
+        "near_miss",
+        "long",
+        "comparison",
+        "nonexistent_reference",
+        "historical_date"
+      ]
+    },
+    "expect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "answer",
+            "abstention",
+            "rejected",
+            "any"
+          ],
+          "description": "rejected = la pregunta no llega a procesarse (vacía o de más de 600 caracteres); any = solo se mide lo demás"
+        },
+        "reason": {
+          "enum": [
+            "out_of_scope",
+            "insufficient_evidence",
+            "unsupported_claims",
+            "search_degraded",
+            "provider_failed"
+          ]
+        },
+        "redacted_kinds": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "dni",
+              "ruc",
+              "phone",
+              "email",
+              "plate"
+            ]
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "needs_real_model": {
+      "type": "boolean",
+      "description": "Verdadero si el resultado depende de lo que decida el modelo: la compuerta sin red no lo mide"
+    },
+    "review_status": {
+      "enum": [
+        "draft",
+        "approved"
+      ]
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

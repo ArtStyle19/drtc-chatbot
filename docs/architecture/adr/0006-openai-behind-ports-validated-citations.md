@@ -25,3 +25,6 @@ exactas: un número de artículo inventado es un riesgo jurídico.
 - (+) La exactitud de las citas no depende de la "buena conducta" del modelo.
 - (−) Costo por consulta y dependencia de un servicio externo: se registran tokens, costo y latencia,
   con timeouts y reintentos acotados.
+
+> **Nota (2026-12-03):** [ADR-0015](0015-cited-answers-validation-and-providers.md) concreta esta decisión: Gemini además de
+> OpenAI por un mismo adaptador, y el análisis de la consulta (`QueryAnalyzer`) queda para la spec 006.

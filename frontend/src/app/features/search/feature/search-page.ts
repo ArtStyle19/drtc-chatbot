@@ -50,6 +50,14 @@ export class SearchPage {
   private readonly title = inject(Title);
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
 
+  /**
+   * A question handed over by «Consultas» when it could not answer (router state, never the address). It only
+   * fills the field: nothing is searched until the person decides to.
+   */
+  protected readonly handedOver = String(
+    this.router.currentNavigation()?.extras.state?.['q'] ?? '',
+  ).slice(0, MAX_SEARCH_LENGTH);
+
   protected readonly maxLength = MAX_SEARCH_LENGTH;
   protected readonly examples = EXAMPLES;
   /** The diagnostic view is a developer's tool: the server ignores it outside local/test. */

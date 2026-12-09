@@ -29,7 +29,7 @@
           enterkeyhint="search"
           aria-describedby="buscar-privacidad"
           [attr.maxlength]="maxLength"
-          [value]="query()"
+          [value]="query() || handedOver"
         />
       </div>
       <button type="submit" class="submit">Buscar</button>

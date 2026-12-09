@@ -3,7 +3,7 @@ import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { LucideCheck, LucideCopy } from '@lucide/angular';
 
-import { CitationText } from '../../../../core/api/models';
+import { CitationText } from '../../../core/api/models';
 
 type CopyKind = 'formal' | 'short';
 const FEEDBACK_MS = 2000;

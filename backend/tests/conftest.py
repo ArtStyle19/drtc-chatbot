@@ -9,6 +9,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
 from drtc_chatbot.bootstrap.settings import Environment, Settings
@@ -69,13 +70,30 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 POSTGRES_IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie"
 
 
+def assert_disposable_database(url: str) -> str:
+    """Refuses a database that is not clearly meant for tests.
+
+    The ``clean_database`` fixture TRUNCATEs every table of the database it gets. Pointing it at the
+    persistent development database would wipe the corpus and the embeddings (days of provider quota), so
+    a test database must say so in its name (``drtc_chatbot_test``, ``test``...).
+    """
+    name = make_url(url).database or ""
+    if "test" not in name.lower():
+        raise RuntimeError(
+            f"DRTC_TEST_DATABASE_URL points to the database {name!r}, which is not named like a test "
+            "database (its name must contain 'test'). The tests EMPTY every table they touch: use "
+            "`make test-db` (a throwaway database) and never the persistent development one."
+        )
+    return url
+
+
 @pytest.fixture(scope="session")
 def database_url() -> Iterator[str]:
     """A PostgreSQL + pgvector database: ``DRTC_TEST_DATABASE_URL`` (see ``make test-db``) or a
     testcontainers one. Skips locally when neither is available; fails in CI."""
     explicit = os.environ.get("DRTC_TEST_DATABASE_URL")
     if explicit:
-        yield explicit
+        yield assert_disposable_database(explicit)
         return
     from testcontainers.community.postgres import PostgresContainer  # noqa: PLC0415
 

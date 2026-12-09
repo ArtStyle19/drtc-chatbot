@@ -11,6 +11,9 @@ from drtc_chatbot import __version__
 from drtc_chatbot.bootstrap.container import build_container
 from drtc_chatbot.bootstrap.logging import configure_logging
 from drtc_chatbot.bootstrap.settings import Environment, Settings
+from drtc_chatbot.contexts.consultation.presentation.http.router import (
+    router as consultation_router,
+)
 from drtc_chatbot.contexts.legal_corpus.presentation.http.router import (
     provisions_router,
     versions_router,
@@ -61,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.identity_provider = container.identity_provider
     app.state.legal_corpus = container.legal_corpus
     app.state.retrieval = container.retrieval
+    app.state.consultation = container.consultation
     # The diagnostic view of the search (which method found what) exists only where developers work.
     app.state.search_debug_enabled = settings.environment in {Environment.LOCAL, Environment.TEST}
 
@@ -89,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(versions_router)
     api_v1.include_router(retrieval_router)
     api_v1.include_router(search_router)
+    api_v1.include_router(consultation_router)
     app.include_router(health_router)
     app.include_router(api_v1)
     return app

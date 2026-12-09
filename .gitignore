@@ -36,3 +36,9 @@ Thumbs.db
 
 # Derived corpus artifacts (extractions, OCR, renders) are rebuilt from corpus/sources
 corpus/derived/
+
+# Local database copies (make db-dump): may be large and are never committed
+backups/
+
+# Answers of the AI provider kept only to resume evaluation runs (spec 005); never committed
+evaluation/.cache/

@@ -1,0 +1,92 @@
+<section class="page" aria-labelledby="consultas-titulo">
+  <header>
+    <p class="eyebrow">Consultas citadas</p>
+    <h1 id="consultas-titulo" class="h1">Pregunte sobre la normativa de transporte</h1>
+    <p class="lead">
+      La respuesta se redacta solo con las tres normas cargadas y cada afirmación muestra las
+      palabras de la norma que la respaldan.
+      <strong>Herramienta orientativa: no es opinión legal oficial.</strong>
+    </p>
+  </header>
+
+  <form class="ask" (submit)="submit($event)">
+    <label for="pregunta" class="label">Su pregunta</label>
+    <textarea
+      id="pregunta"
+      name="question"
+      rows="4"
+      spellcheck="true"
+      class="box"
+      aria-describedby="pregunta-privacidad pregunta-contador"
+      [attr.maxlength]="maxLength"
+      [value]="question()"
+      (input)="onInput($event)"
+    ></textarea>
+    <p id="pregunta-privacidad" class="privacy">
+      El texto puede enviarse a un servicio externo para buscar y para redactar la respuesta. Se
+      ocultan DNI, RUC, teléfonos, correos y placas, pero <strong>no los nombres</strong>: no los
+      escriba. La pregunta y la respuesta no se guardan.
+    </p>
+    <div class="row">
+      <span id="pregunta-contador" class="counter">{{ remaining() }} caracteres restantes</span>
+      <button type="submit" class="submit" [disabled]="!canAsk()">Preguntar</button>
+    </div>
+    @if (store.status() === 'idle' && !question()) {
+      <ul class="examples" aria-label="Ejemplos de preguntas">
+        @for (example of examples; track example) {
+          <li>
+            <button type="button" class="example" (click)="useExample(example)">
+              {{ example }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </form>
+
+  <div class="result" [attr.aria-busy]="store.isStreaming()">
+    @if (hidden()) {
+      <p class="redacted" role="note">{{ hidden() }}</p>
+    }
+
+    @if (store.isStreaming()) {
+      <section class="progress" aria-label="Avance de la consulta">
+        <drtc-stage-progress [stage]="store.stage()" />
+        @if (store.sources().length > 0) {
+          <drtc-sources-list
+            class="found"
+            [sources]="store.sources()"
+            note="Estas son las disposiciones halladas; la respuesta se está redactando y todavía no las respalda."
+          />
+        }
+      </section>
+    }
+
+    @if (store.status() === 'error') {
+      <div role="alert" class="error">
+        <p>{{ store.error() }}</p>
+        <button type="button" class="retry" (click)="store.retry()">Reintentar</button>
+      </div>
+    }
+
+    @if (store.result() && store.generator()?.demo) {
+      <p class="demo" role="note">
+        <strong>Modo demostración:</strong> esta respuesta se arma copiando frases de las normas,
+        sin inteligencia artificial.
+      </p>
+    }
+
+    @if (store.answer(); as answer) {
+      <drtc-answer-card [answer]="answer" [sources]="store.shownSources()" />
+    }
+
+    @if (store.abstention(); as abstention) {
+      <drtc-abstention-notice
+        [abstention]="abstention"
+        [sources]="store.shownSources()"
+        [question]="handover()"
+        (retried)="store.retry()"
+      />
+    }
+  </div>
+</section>

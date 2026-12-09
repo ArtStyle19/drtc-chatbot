@@ -60,22 +60,28 @@ identificador en inglés. Si un término nuevo aparece en una spec, se agrega aq
 | Golden set | `golden-v1.jsonl` | Preguntas reales de trabajo con la disposición, la página y el texto de respaldo esperados, y su estado de revisión (`draft` hasta que lo apruebe el revisor jurídico). |
 | Línea base de evaluación | `evaluation/baseline.json` | Métricas aceptadas de los brazos determinísticos; ninguna mejora se funde si las empeora más de la tolerancia (0,02). Cambiarla exige `--reason` y una entrada en `evaluation/CHANGELOG.md`. |
 | Acierto@K / MRR | `hit@K` / `MRR` | Proporción de preguntas con la respuesta esperada entre los K primeros / media del inverso de la posición de la primera. Se miden por **disposición** (la ruta es la esperada o está debajo de ella) y por **unidad de lectura**. |
-| Expansión de contexto | `ContextExpansion` | Agregar artículo padre, numerales hermanos, definiciones, excepciones. *(spec 005)* |
+| Expansión de contexto | — | En la spec 005 el paquete de evidencias usa la **unidad de lectura completa** de cada disposición hallada; agregar hermanos, definiciones o excepciones queda para cuando la evaluación lo pida. |
 
 ## Consultas (`consultation`)
 
 | Término (ES) | Código (EN) | Definición |
 |---|---|---|
-| Conversación | `Conversation` | Secuencia de consultas de un actor. Raíz de agregado. |
-| Consulta (pregunta + respuesta) | `Consultation` / `Turn` | Un intercambio. |
-| Intención de la consulta | `QueryIntent` | Disposición exacta, concepto, requisitos, excepciones, comparación, caso práctico, fuera de alcance. |
-| Paquete de evidencias | `EvidencePack` | Pasajes aprobados que recibe el modelo, con IDs generados por el backend. |
-| Respuesta | `Answer` | Conclusión, fundamento jurídico, análisis, excepciones y límites, fuentes. |
-| Afirmación | `Claim` | Frase verificable de la respuesta; tipo: regla directa, interpretación o recomendación práctica. |
-| Cita | `Citation` | Vínculo entre una afirmación y un pasaje de evidencia validado. |
-| Validación de citas | `CitationValidator` | Servicio de dominio que comprueba cada cita. |
-| Abstención | `Abstention` | Respuesta explícita de que no hay respaldo suficiente. |
-| Perfil de audiencia | `AudienceProfile` | Personal (técnico) o ciudadanía (lenguaje llano). |
+| Conversación | `Conversation` | Secuencia de consultas de un actor. *(spec 006)* |
+| Consulta (pregunta + respuesta) | `Consultation` | Un intercambio: una pregunta y su respuesta o abstención (spec 005). |
+| Intención de la consulta | `QueryIntent` | Disposición exacta, concepto, requisitos, excepciones, comparación, caso práctico, fuera de alcance. *(futuro)* |
+| Elemento de evidencia | `EvidenceItem` | Una unidad de lectura completa que recibe el modelo, con su ID `E1…En` (lo asigna el servidor), su edición, sus páginas y su cita formal. |
+| Paquete de evidencias | `EvidencePack` | Los elementos de evidencia de una consulta, dentro de un presupuesto de caracteres y solo de ediciones aprobadas. |
+| Borrador de respuesta | `DraftAnswer` | Lo que propone el modelo (JSON de esquema estricto) antes de validarlo; nunca se muestra. |
+| Respuesta | `ValidatedAnswer` | Conclusión, fundamento jurídico, análisis, excepciones y límites, con solo las afirmaciones que pasaron la validación. Es **parcial** si se descartó alguna. |
+| Afirmación | `Claim` | Frase verificable de la respuesta; tipo (`kind`): regla directa, interpretación o recomendación práctica. Lleva al menos una cita. |
+| Cita | `Citation` | Vínculo entre una afirmación y un elemento de evidencia (`evidence_id`) con la **frase literal** (≥ 6 palabras) que la respalda. |
+| Validación de citas | `CitationValidator` | Servicio de dominio, sin red: el ID existe, la frase es literal en ESE pasaje, las cifras y referencias legales de la afirmación aparecen en lo citado y no se afirma vigencia. Una cita errónea descarta la afirmación entera (`DropReason`). |
+| Abstención | `Abstention` | Respuesta explícita de que no se responde, con una de cinco causas: fuera de alcance, evidencia insuficiente, afirmaciones sin respaldo, búsqueda degradada, fallo del proveedor. |
+| Puerta de abstención | `AbstentionPolicy` | Las tres decisiones de no responder: antes de redactar (sin evidencia, búsqueda degradada o similitud baja, esta última **por modelo de embeddings** y hoy solo observando), lo que declara el modelo y lo que sobrevive a la validación. |
+| Frase de vigencia | `EvidenceState` | Texto fijo que escribe el servidor (nunca el modelo) sobre si las ediciones citadas están verificadas como vigentes. |
+| Datos ocultados | `Redaction` | DNI, RUC, teléfonos, correos y placas que se reemplazan **antes** de buscar y de redactar; los nombres no se pueden ocultar. |
+| Generador oráculo / adversarial / de demostración | `oracle` / `adversarial` / `extractive` | Generadores falsos (sin red): el oráculo redacta con las unidades esperadas del golden set; el adversarial prueba 13 ataques con nombre que el validador debe rechazar; el de demostración copia frases de los pasajes. |
+| Perfil de audiencia | `AudienceProfile` | Personal (técnico) o ciudadanía (lenguaje llano). *(spec 010)* |
 
 ## Identidad y organización
 

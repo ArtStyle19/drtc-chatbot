@@ -17,6 +17,7 @@ class GoldenCitation:
     version_id: str
     path: str | None
     provision: str
+    supporting_text: str = ""  # the literal words of the provision that back the answer
 
 
 @dataclass(frozen=True, slots=True)

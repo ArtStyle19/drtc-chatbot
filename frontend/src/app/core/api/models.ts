@@ -39,3 +39,23 @@ export type SearchMatchedPassage = Schemas['MatchedPassageOut'];
 export type SearchFacet = Schemas['SearchFacetOut'];
 export type SearchDegradedReason = SearchResponse['degraded'][number];
 export type SearchVia = SearchResult['via'][number];
+
+// ---- cited answers (spec 005)
+export type Consultation = Schemas['ConsultationOut'];
+export type ConsultationSource = Schemas['SourceOut'];
+export type ConsultationClaim = Schemas['ClaimOut'];
+export type ConsultationCitation = Schemas['ClaimCitationOut'];
+export type ConsultationAnswer = Schemas['AnswerOut'];
+export type ConsultationAbstention = Schemas['AbstentionOut'];
+export type AbstentionReason = ConsultationAbstention['reason'];
+export type ConsultationRedaction = Schemas['RedactionOut'];
+
+// ---- cited answers: the events of POST /api/v1/consultations/stream (each one a `data:` line with a `type`)
+export type StageEvent = Schemas['StageEventOut'];
+export type SourcesEvent = Schemas['SourcesEventOut'];
+export type AnswerEvent = Schemas['AnswerEventOut'];
+export type AbstentionEvent = Schemas['AbstentionEventOut'];
+export type ErrorEvent = Schemas['ErrorEventOut'];
+export type ConsultationEvent =
+  StageEvent | SourcesEvent | AnswerEvent | AbstentionEvent | ErrorEvent;
+export type ConsultationStage = StageEvent['stage'];

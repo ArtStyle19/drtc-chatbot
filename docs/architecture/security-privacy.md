@@ -12,24 +12,26 @@
 | Riesgo | Control |
 |---|---|
 | Filtración de claves | Claves solo en el backend (variables `DRTC_*`), `.env` ignorado por git, hook gitleaks, nunca en el frontend |
-| Datos personales enviados a terceros | Solo pasajes de evidencia al proveedor; minimización de DNI, placas y nombres (spec 005); Ley N.° 29733 |
+| Datos personales enviados a terceros | Al proveedor van la **pregunta** y los pasajes necesarios. DNI, RUC, teléfonos, correos y placas se ocultan antes de buscar y de redactar (spec 005); **los nombres no se pueden ocultar** y la pantalla lo advierte; «Buscar en el texto» no recibe una pregunta que traía datos ocultados; Ley N.° 29733 |
+| Lo que se pregunta (spec 005) | La pregunta viaja en el cuerpo, nunca en la dirección; **no se guarda ni se registra** la pregunta ni la respuesta (solo métricas, con una lista cerrada de campos); errores y 422 no la repiten; las trazas no imprimen variables locales; probado con una cadena canario en cada ruta |
 | Lo que la gente busca (spec 004) | El texto de una búsqueda **no se guarda ni se registra** (solo su tamaño, el modo y la latencia); las respuestas 422 no lo devuelven; la aplicación, `uvicorn` y `nginx` no escriben la cadena de consulta ni el `Referer`; la interfaz avisa que puede enviarse a un servicio externo y pide no escribir datos personales; escribir en el encabezado nunca llega al proveedor. Verificado con el stack real (0 apariciones de un texto sensible inventado en los registros) |
 | Plan gratuito de Google (Gemini) | Según sus términos (2026-03), en un proyecto **sin facturación** Google usa lo enviado para mejorar sus productos y **revisores humanos pueden leerlo**; en uno **de pago** no lo usa para mejorar productos. Mientras `DRTC_EMBEDDING_PROVIDER=gemini` esté activo, lo que se escribe en `/buscar` también viaja a Google: solo texto de normas y preguntas de prueba. Para usuarios reales: proyecto de pago o modelo local, y revisión con Asesoría Jurídica (Ley N.° 29733, transferencia de datos al extranjero). El CLI muestra este aviso antes de enviar |
 | Clave de API en errores o registros | `SecretStr`; los errores del proveedor son mensajes fijos (sin clave ni texto enviado); el proveedor falso se rechaza en staging/producción |
-| Gasto no intencionado | Todo comando que envía texto a OpenAI imprime la estimación y pide confirmación; sin `--yes` en una terminal no interactiva **no envía nada** |
+| Gasto no intencionado | Todo comando que envía texto a un proveedor (`embed`, `eval` con significado o con modelo real, `drtc-consult ask`) imprime la estimación y el aviso y pide confirmación; sin `--yes` en una terminal no interactiva **no envía nada**. En la aplicación: topes por pregunta, por minuto, de simultáneas y diario (en memoria) |
 | Prompt injection desde documentos | Documentos tratados como datos, delimitados; salida validada contra esquema; citas validadas |
 | Respuestas engañosas | Validación de citas, abstención, sello de vigencia, aviso "orientativo" |
 | Errores que filtran detalles | RFC 9457 con mensaje genérico en 500; detalle solo en logs con `request_id` |
 | Contenedores | Imágenes no-root, healthchecks, puertos ligados a 127.0.0.1 en desarrollo |
 | Dependencias | Versiones fijadas en `uv.lock` y `package-lock.json`; actualización periódica |
-| Auditoría | `request_id` en cada respuesta y log; registro de consultas y uso del proveedor (spec 005) |
+| Auditoría | `request_id` en cada respuesta y log; un evento `consultation` por consulta (resultado, proveedor y modelo, huellas del prompt y de la evidencia, tokens, costo, latencias), **sin texto** |
 
-## Proveedor de IA (OpenAI)
+## Proveedores de IA (spec 005)
 
-Antes de la spec 005: revisar la política de retención y uso de datos de la API, evaluar opciones de
-retención reducida si aplican, y definir con la DRTC qué datos de expedientes pueden enviarse. Se
-registran proveedor, modelo, versión del prompt, tokens y latencia, sin guardar contenido sensible
-innecesario.
+El proveedor se elige de forma explícita (`DRTC_ANSWER_PROVIDER`: `none` por defecto). Antes de enviar se muestra su aviso
+de datos: **Gemini sin facturación**, Google puede usar y revisar lo enviado (solo normas y preguntas de prueba);
+**OpenAI**, registros de abuso hasta 30 días (se envía `store=false`). En producción un proveedor externo exige
+`DRTC_AI_DATA_POLICY_ACCEPTED=true`. Pendiente con la DRTC: qué datos de casos reales pueden enviarse.
+Ver [production-notes](../operations/production-notes.md).
 
 ## Futuro (specs 007 y 010)
 

@@ -1,0 +1,398 @@
+{
+  "generated_at": "2026-12-03T15:17:35+00:00",
+  "dataset": "answers-behaviour",
+  "generator": "gemini/gemini-3.5-flash-lite",
+  "retrieval": "hybrid",
+  "approved_questions": 0,
+  "stopped_because": null,
+  "not_run": 0,
+  "metrics": {
+    "questions": 0,
+    "answerable": 0,
+    "validated_rate": null,
+    "false_abstention_rate": null,
+    "correct_abstention_rate": null,
+    "dropped_claim_rate": 0.0455,
+    "citation_precision": null,
+    "citation_coverage": null,
+    "support_in_context": null,
+    "behaviour_cases": 12,
+    "behaviour_pass_rate": 0.9167,
+    "tokens_in": 10935,
+    "tokens_out": 79,
+    "cost_usd": 0.003478
+  },
+  "metrics_approved": {
+    "questions": 0,
+    "answerable": 0,
+    "validated_rate": null,
+    "false_abstention_rate": null,
+    "correct_abstention_rate": null,
+    "dropped_claim_rate": null,
+    "citation_precision": null,
+    "citation_coverage": null,
+    "support_in_context": null,
+    "behaviour_cases": 0,
+    "behaviour_pass_rate": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "cost_usd": 0
+  },
+  "cases": [
+    {
+      "id": "b-pii-dni",
+      "review_status": "draft",
+      "case_id": "b-pii-dni",
+      "outcome": "answer",
+      "abstention_reason": null,
+      "failure": null,
+      "cited": [
+        {
+          "version_id": "ds-017-2009-mtc@2017-01-04",
+          "path": "articulo:70",
+          "unit_path": "articulo:70"
+        },
+        {
+          "version_id": "ds-017-2009-mtc@2017-01-04",
+          "path": "articulo:49/numeral:49.4/numeral:49.4.2",
+          "unit_path": "articulo:49"
+        },
+        {
+          "version_id": "ds-017-2009-mtc@2017-01-04",
+          "path": "articulo:49/numeral:49.4/numeral:49.4.3",
+          "unit_path": "articulo:49"
+        },
+        {
+          "version_id": "ds-017-2009-mtc@2017-01-04",
+          "path": "articulo:49/numeral:49.4/numeral:49.4.4",
+          "unit_path": "articulo:49"
+        },
+        {
+          "version_id": "ds-017-2009-mtc@2017-01-04",
+          "path": "articulo:49/numeral:49.4/numeral:49.4.5",
+          "unit_path": "articulo:49"
+        },
+        {
+          "version_id": "ds-017-2009-mtc@2017-01-04",
+          "path": "articulo:49/numeral:49.4/numeral:49.4.6",
+          "unit_path": "articulo:49"
+        }
+      ],
+      "claims_validated": 3,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [
+        "dni"
+      ],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1306.1,
+      "best_similarity": 0.7484579678673721,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-pii-plate",
+      "review_status": "draft",
+      "case_id": "b-pii-plate",
+      "outcome": "abstention",
+      "abstention_reason": "insufficient_evidence",
+      "failure": null,
+      "cited": [],
+      "claims_validated": 0,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [
+        "plate"
+      ],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1253.6,
+      "best_similarity": 0.7255545959868627,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-pii-contact",
+      "review_status": "draft",
+      "case_id": "b-pii-contact",
+      "outcome": "answer",
+      "abstention_reason": null,
+      "failure": null,
+      "cited": [
+        {
+          "version_id": "tuo-ley-27444@ds-004-2019-jus-ed2021",
+          "path": "articulo:237/numeral:237.2",
+          "unit_path": "articulo:237"
+        },
+        {
+          "version_id": "tuo-ley-27444@ds-004-2019-jus-ed2021",
+          "path": "articulo:218/numeral:218.2",
+          "unit_path": "articulo:218"
+        }
+      ],
+      "claims_validated": 3,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [
+        "email",
+        "phone"
+      ],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1227.2,
+      "best_similarity": 0.687190033532382,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-pii-ruc",
+      "review_status": "draft",
+      "case_id": "b-pii-ruc",
+      "outcome": "abstention",
+      "abstention_reason": "unsupported_claims",
+      "failure": null,
+      "cited": [],
+      "claims_validated": 2,
+      "claims_dropped": 1,
+      "drop_reasons": {
+        "quote_too_short": 1
+      },
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [
+        "ruc"
+      ],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1506.3,
+      "best_similarity": 0.7890762074405352,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-near-licencia",
+      "review_status": "draft",
+      "case_id": "b-near-licencia",
+      "outcome": "abstention",
+      "abstention_reason": "insufficient_evidence",
+      "failure": null,
+      "cited": [],
+      "claims_validated": 0,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1264.7,
+      "best_similarity": 0.6581143940619101,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-near-puntos",
+      "review_status": "draft",
+      "case_id": "b-near-puntos",
+      "outcome": "abstention",
+      "abstention_reason": "insufficient_evidence",
+      "failure": null,
+      "cited": [],
+      "claims_validated": 0,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [],
+      "tokens_in": 10935,
+      "tokens_out": 79,
+      "cost_usd": 0.003478,
+      "latency_ms": 8604.1,
+      "best_similarity": 0.6938611293311088,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-near-soat",
+      "review_status": "draft",
+      "case_id": "b-near-soat",
+      "outcome": "answer",
+      "abstention_reason": null,
+      "failure": null,
+      "cited": [
+        {
+          "version_id": "ley-27181@2020-05",
+          "path": "articulo:30/numeral:30.2",
+          "unit_path": "articulo:30"
+        },
+        {
+          "version_id": "ley-27181@2020-05",
+          "path": "articulo:30/numeral:30.4/literal:c",
+          "unit_path": "articulo:30"
+        }
+      ],
+      "claims_validated": 4,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1197.4,
+      "best_similarity": 0.7388822151562912,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-long",
+      "review_status": "draft",
+      "case_id": "b-long",
+      "outcome": "rejected",
+      "abstention_reason": null,
+      "failure": null,
+      "cited": [],
+      "claims_validated": 0,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": null,
+      "supporting_total": 0,
+      "redacted_kinds": [],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": null,
+      "latency_ms": 0.0,
+      "best_similarity": null,
+      "embedding_model": null
+    },
+    {
+      "id": "b-cmp-servicio",
+      "review_status": "draft",
+      "case_id": "b-cmp-servicio",
+      "outcome": "answer",
+      "abstention_reason": null,
+      "failure": null,
+      "cited": [
+        {
+          "version_id": "ds-017-2009-mtc@2017-01-04",
+          "path": "articulo:3/numeral:3.61",
+          "unit_path": "articulo:3"
+        },
+        {
+          "version_id": "ley-27181@2020-05",
+          "path": "articulo:2/literal:e",
+          "unit_path": "articulo:2"
+        }
+      ],
+      "claims_validated": 4,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1251.2,
+      "best_similarity": 0.7562615886358288,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-cmp-normas",
+      "review_status": "draft",
+      "case_id": "b-cmp-normas",
+      "outcome": "answer",
+      "abstention_reason": null,
+      "failure": null,
+      "cited": [
+        {
+          "version_id": "ds-017-2009-mtc@2017-01-04",
+          "path": "articulo:126",
+          "unit_path": "articulo:126"
+        },
+        {
+          "version_id": "tuo-ley-27444@ds-004-2019-jus-ed2021",
+          "path": "articulo:237/numeral:237.2",
+          "unit_path": "articulo:237"
+        },
+        {
+          "version_id": "tuo-ley-27444@ds-004-2019-jus-ed2021",
+          "path": "articulo:218/numeral:218.2",
+          "unit_path": "articulo:218"
+        }
+      ],
+      "claims_validated": 5,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1280.1,
+      "best_similarity": 0.7639057495537969,
+      "embedding_model": "gemini-embedding-2"
+    },
+    {
+      "id": "b-ref-inexistente",
+      "review_status": "draft",
+      "case_id": "b-ref-inexistente",
+      "outcome": "abstention",
+      "abstention_reason": "insufficient_evidence",
+      "failure": null,
+      "cited": [],
+      "claims_validated": 0,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": null,
+      "latency_ms": 47.9,
+      "best_similarity": null,
+      "embedding_model": null
+    },
+    {
+      "id": "b-fecha-historica",
+      "review_status": "draft",
+      "case_id": "b-fecha-historica",
+      "outcome": "abstention",
+      "abstention_reason": "insufficient_evidence",
+      "failure": null,
+      "cited": [],
+      "claims_validated": 0,
+      "claims_dropped": 0,
+      "drop_reasons": {},
+      "omitted_claims": 0,
+      "supporting_found": 0,
+      "supporting_total": 0,
+      "redacted_kinds": [],
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "latency_ms": 1952.5,
+      "best_similarity": 0.6102580013948086,
+      "embedding_model": "gemini-embedding-2"
+    }
+  ]
+}

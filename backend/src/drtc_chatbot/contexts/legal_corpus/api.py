@@ -30,6 +30,8 @@ from drtc_chatbot.contexts.legal_corpus.application.dto import (
     ProvisionPage,
     PublishOutcome,
     PublishRequest,
+    ReadingNode,
+    ReadingUnit,
     RevisionRequest,
 )
 from drtc_chatbot.contexts.legal_corpus.application.queries.get_outline import GetOutline
@@ -84,6 +86,8 @@ __all__ = [
     "PublishOutcome",
     "PublishProvisions",
     "PublishRequest",
+    "ReadingNode",
+    "ReadingUnit",
     "RevisionRequest",
     "SyncCorpusManifest",
     "ingestion_targets",

@@ -58,7 +58,17 @@ Direction: "Mesa de estudio" — calm reading room + official-gazette precision.
   opinión legal»), a labelled field + «Buscar», the privacy line, norm chips (pill, ink when pressed),
   a `role="status"` count, an amber `role="note"` when the meaning search is unavailable, then the cards.
   The first card must start close to the fold on a phone, so the intro stays one sentence.
-- Planned: dictamen-style answer card (Conclusión / Fundamento / Análisis / Excepciones / Fuentes).
+- «Consultas» (`features/consultation`): one column (≤ 48rem) — eyebrow, h1, one sentence with the «no es opinión
+  legal» warning, textarea with the privacy line and a character counter, example pills only on the empty screen.
+- `StageProgress`: ✓ done / ● current / ○ pending, written out; the live region announces only the stage change.
+- `AnswerCard` (dictamen): Conclusión / Fundamento / Análisis / Excepciones y límites / Fuentes; each claim has a
+  mono kind tag written in words (Norma / Interpretación / Recomendación) and, under an ink left rule, the literal
+  quote in serif italic with the server citation in mono. Never a confidence figure; the validity sentence and the
+  evidence count are the server's, on the amber note.
+- `CitationChip`: mono norm name, serif underlined citation (the only underline), mono page, `ValiditySeal`, and
+  the shared `CiteButton` («Copiar cita» formal + «Cita breve»). Review warnings are amber `role="note"` lines.
+- `AbstentionNotice`: serif title per cause, the server sentence, related provisions only when the search or the
+  provider failed, «Reintentar» only when retrying can help, and a way to «Buscar en el texto».
 
 ## Responsive
 - ≥ 1024 px: three columns — index (17rem, sticky) · reading (≤ 46rem) · Folio (22–34rem, sticky).
